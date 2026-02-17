@@ -1,23 +1,33 @@
-#define SOCKET_ERROR (-1)
+// ===========================
+// Linux UDP Server - Position 
+// ===========================
 
+// Standard Libraries 
 #include <stdlib.h>
 #include <stdio.h>
 #include <vector>
 #include <iostream>
 #include <csignal>
-#include <netinet/in.h>
 #include <string.h>
-#include <arpa/inet.h>
+#include <netinet/in.h> // sockaddr_in, htons, INADDR_ANY
+#include <arpa/inet.h> // inet_ntoa
 
-bool stop;
+// Cross-Platform Helpers 
+#define SOCKET_ERROR (-1)
 typedef int SOCKET;
 inline int closesocket(SOCKET s) { return ::close(s); }
 
+// Global Variables
+bool stop;
+
+// ????
 void CEINMSSigintHandler(int sig)
 {
 	stop = true;
 }
-
+// ========================================
+// Main Server Function
+// ========================================
 int main(void)
 {
 	stop = false;
@@ -72,6 +82,8 @@ int main(void)
 		sendto(socketS, dataSend.data(), dataSend.size(), 0, (sockaddr*)&from, fromlen);
 		sleep(10);
 	}
+
+	// Clean UP
 	closesocket(socketS);
 
 	return 0;

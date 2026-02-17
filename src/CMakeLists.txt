@@ -1,9 +1,5 @@
 if(WIN32)
 
-
-	ADD_EXECUTABLE(testServerPosition testServerPosition.cpp)
-	TARGET_LINK_LIBRARIES(testServerPosition pthread)
-
 	ADD_EXECUTABLE(testServerTorqueID testServerTorqueID.cpp)
 	TARGET_LINK_LIBRARIES(testServerTorqueID pthread)
 

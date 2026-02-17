@@ -1,7 +1,6 @@
 #include <Torque_Position_UDP_Simulink.h>
 #include <cstdlib>
 #include <csignal>
-// #include <windows.h>
 #include <xercesc/util/PlatformUtils.hpp>
 #include <getTime.h>
 #include <iomanip> 
