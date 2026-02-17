@@ -1,23 +1,5 @@
 IF(WIN32)
-ADD_LIBRARY( Torque_Position_UDP_Simulink SHARED Torque_Position_UDP_Simulink.cpp
-)
 
-target_compile_features(Torque_Position_UDP_Simulink PRIVATE cxx_std_17)
-TARGET_LINK_LIBRARIES(Torque_Position_UDP_Simulink
-	XMLIKIDInterpreter
-	XMLExecutionInterpreter
-	FileIO
-	${Boost_LIBRARIES}
-	XercesC::XercesC
-	wsock32
-	ws2_32
-)
-
-target_include_directories(Torque_Position_UDP_Simulink PUBLIC
-	${CMAKE_CURRENT_SOURCE_DIR}/../include
-	)
-	
-target_compile_features(Torque_Position_UDP_Simulink PRIVATE cxx_std_17)
 
 ADD_EXECUTABLE(testUDPPlugin testUDPPlugin.cpp
 )
@@ -77,15 +59,32 @@ TARGET_LINK_LIBRARIES(testServerMusFor
 endif()
 
 if(UNIX)
-	# Specify plugin name and source file
-	ADD_LIBRARY(UDP_Plugin 
+	# Specify plugin name 
+	set(PLUGIN_NAME UDP_Plugin)
+	
+	# Source File 
+	ADD_LIBRARY(${PLUGIN_NAME} 
 		SHARED 
 		Torque_Position_UDP_Simulink.cpp
 	)
 
 	# Add Dependencies 
-	target_include_directories(UDP_Plugin 
+	target_include_directories(${PLUGIN_NAME} 
 		PUBLIC 
 		${CMAKE_CURRENT_SOURCE_DIR}/../include
 	)
+
+	# Specify Compile Features
+	target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_17)
+
+	# Link Libraries 
+	TARGET_LINK_LIBRARIES(${PLUGIN_NAME}
+		XMLIKIDInterpreter
+		XMLExecutionInterpreter
+		FileIO
+		${Boost_LIBRARIES}
+		XercesC::XercesC
+		pthread
+	)
+	
 endif()
