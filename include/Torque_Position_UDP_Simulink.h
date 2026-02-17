@@ -1,21 +1,44 @@
-#ifndef TORQUE_POSITIO_UDP_SIMULINK_H
-#define TORQUE_POSITIO_UDP_SIMULINK_H
+#ifndef TORQUE_POSITION_UDP_SIMULINK_H
+#define TORQUE_POSITION_UDP_SIMULINK_H
 
 #include <AngleAndComsumerPlugin.h>
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <stdio.h>
+
 #include <string>
 #include <chrono>
 #include <ctime>
-#include "OpenSimFileLogger.h"
 #include <thread>
+#include <mutex>
+#include <vector>
+#include <map>
+#include <cstring>
+#include <iostream>
+
+#ifdef WIN32
+  #define WIN32_LEAN_AND_MEAN
+  #include <windows.h>
+  #include <winsock2.h>
+  #include <ws2tcpip.h>
+  #include <stdio.h>
+#else
+  #include <sys/types.h>
+  #include <sys/socket.h>
+  #include <netinet/in.h>
+  #include <arpa/inet.h>
+  #include <unistd.h>
+  typedef int SOCKET;
+  #ifndef SOCKET_ERROR
+  #define SOCKET_ERROR (-1)
+  #endif
+  #ifndef INVALID_SOCKET
+  #define INVALID_SOCKET (-1)
+  #endif
+  inline int closesocket(SOCKET s) { return ::close(s); }
+#endif
+
+#include "OpenSimFileLogger.h"
 #include "ExecutionXmlReader.h"
 #include "XMLInterpreter.h"
-#include <mutex>
-#include <GetTime.h>
+#include <getTime.h>
 
 #ifdef WIN32
 class __declspec(dllexport) TorqueAndPositionUDPSimulink : public AngleAndComsumerPlugin {

@@ -1,4 +1,4 @@
- IF(WIN32)
+IF(WIN32)
 ADD_LIBRARY( Torque_Position_UDP_Simulink SHARED Torque_Position_UDP_Simulink.cpp
 )
 
@@ -74,4 +74,18 @@ TARGET_LINK_LIBRARIES(testServerMusFor
 	wsock32
 	ws2_32
 )
+endif()
+
+if(UNIX)
+	# Specify plugin name and source file
+	ADD_LIBRARY(UDP_Plugin 
+		SHARED 
+		Torque_Position_UDP_Simulink.cpp
+	)
+
+	# Add Dependencies 
+	target_include_directories(UDP_Plugin 
+		PUBLIC 
+		${CMAKE_CURRENT_SOURCE_DIR}/../include
+	)
 endif()

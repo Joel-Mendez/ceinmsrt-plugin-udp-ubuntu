@@ -2,6 +2,14 @@
 
 TorqueAndPositionUDPSimulink::TorqueAndPositionUDPSimulink() : record_(false), outDirectory_("output"), threadStop_(false), newData_(false)
 {
+	// Init sockets to invalid (helps stop() on Linux/Windows)
+	positionSock_ = INVALID_SOCKET;
+	torqueIDSock_ = INVALID_SOCKET;
+	torqueSock_ = INVALID_SOCKET;
+	fiberLengthSock_ = INVALID_SOCKET;
+	fiberVelSock_ = INVALID_SOCKET;
+	muscleForceSock_ = INVALID_SOCKET;
+
 	
 }
 
@@ -29,9 +37,11 @@ void TorqueAndPositionUDPSimulink::init(std::string& executableXMLFileName)
 	}
 
 
-	WSADATA wsaData;
+	#ifdef WIN32
+WSADATA wsaData;
 	WSAStartup(MAKEWORD(2, 2), &wsaData);
-	//struct sockaddr_in local;
+	#endif
+//struct sockaddr_in local;
 	torqueAddr_.sin_family = AF_INET;
 	torqueAddr_.sin_port = htons(port_+1);
 	torqueAddr_.sin_addr.s_addr = inet_addr(ip_.c_str());//INADDR_ANY;//
@@ -75,8 +85,10 @@ void TorqueAndPositionUDPSimulink::init(std::string& executableXMLFileName)
 	{
 		std::cout << "error recev" << std::endl;
 		closesocket(torqueSock);
-		WSACleanup();
-		exit(-1);
+		#ifdef WIN32
+	WSACleanup();
+#endif
+exit(-1);
 	}*/
 }
 
@@ -150,7 +162,9 @@ void TorqueAndPositionUDPSimulink::stop()
 	closesocket(fiberVelSock_);
 	closesocket(muscleForceSock_);
 	closesocket(torqueIDSock_);
+	#ifdef WIN32
 	WSACleanup();
+#endif
 }
 
 const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapTorque()
@@ -170,10 +184,12 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapTor
 
 void TorqueAndPositionUDPSimulink::torqueIDFeed()
 {
-	WSADATA wsaData;
+	#ifdef WIN32
+WSADATA wsaData;
 	WSAStartup(MAKEWORD(2, 2), &wsaData);
-	struct sockaddr_in serverInfo;
-	int len = sizeof(serverInfo);
+	#endif
+struct sockaddr_in serverInfo;
+	socklen_t len = sizeof(serverInfo);
 	serverInfo.sin_family = AF_INET;
 	serverInfo.sin_port = htons(port_+2);
 	serverInfo.sin_addr.s_addr = inet_addr(ip_.c_str());
@@ -190,8 +206,10 @@ void TorqueAndPositionUDPSimulink::torqueIDFeed()
 	{
 		std::cout << "error: sendto" << std::endl;
 		closesocket(torqueIDSock_);
-		WSACleanup();
-		exit(-1);
+		#ifdef WIN32
+	WSACleanup();
+#endif
+exit(-1);
 	}
 
 	const int NBOFCHANNEL = dofName_.size();
@@ -205,7 +223,7 @@ void TorqueAndPositionUDPSimulink::torqueIDFeed()
 		tempData.resize(NBOFCHANNEL);
 		dataChar.resize(sizeof(double) * tempData.size());
 
-		recvfrom(torqueIDSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (SOCKADDR*)&serverInfo, &len);
+		recvfrom(torqueIDSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&serverInfo, &len);
 		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
 
 		timeInitCpy = rtb::getTime();
@@ -223,16 +241,20 @@ void TorqueAndPositionUDPSimulink::torqueIDFeed()
 
 	}
 	closesocket(torqueIDSock_);
+	#ifdef WIN32
 	WSACleanup();
+#endif
 }
 
 void TorqueAndPositionUDPSimulink::positionFeed()
 {
 
-	WSADATA wsaData;
+	#ifdef WIN32
+WSADATA wsaData;
 	WSAStartup(MAKEWORD(2, 2), &wsaData);
-	struct sockaddr_in serverInfo;
-	int len = sizeof(serverInfo);
+	#endif
+struct sockaddr_in serverInfo;
+	socklen_t len = sizeof(serverInfo);
 	serverInfo.sin_family = AF_INET;
 	serverInfo.sin_port = htons(port_);
 	serverInfo.sin_addr.s_addr = inet_addr(ip_.c_str());
@@ -249,8 +271,10 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 	{
 		std::cout << "error: sendto" << std::endl;
 		closesocket(positionSock_);
-		WSACleanup();
-		exit(-1);
+		#ifdef WIN32
+	WSACleanup();
+#endif
+exit(-1);
 	}
 
 	
@@ -266,7 +290,7 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 		tempData.resize(NBOFCHANNEL);
 		dataChar.resize(sizeof(double) * tempData.size());
 
-		recvfrom(positionSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (SOCKADDR *)&serverInfo, &len);
+		recvfrom(positionSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&serverInfo, &len);
 		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
 
 		mtxTime_.lock();
@@ -287,7 +311,9 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 
 	}
 	closesocket(positionSock_);
+	#ifdef WIN32
 	WSACleanup();
+#endif
 }
 
 void TorqueAndPositionUDPSimulink::setDirectory(std::string outDirectory, std::string inDirectory)
