@@ -31,25 +31,36 @@ void CEINMSSigintHandler(int sig)
 int main(void)
 {
 	stop = false;
+
+	// CTRL-R
 	signal(SIGINT, CEINMSSigintHandler);
+
+	// Socket Setup
 	SOCKET socketS;
 
-	struct sockaddr_in local;
-	struct sockaddr_in from;
-	socklen_t fromlen = sizeof(from);
-	local.sin_family = AF_INET;
-	local.sin_port = htons(1238);
-	local.sin_addr.s_addr = INADDR_ANY;
+	struct sockaddr_in local; //local address
+	struct sockaddr_in from; //client address
+	socklen_t fromlen = sizeof(from); // ??
 
+	local.sin_family = AF_INET; //??
+	local.sin_port = htons(1238); //Specify Port
+	local.sin_addr.s_addr = INADDR_ANY; //Listen to all interfaces
+
+	// Create Socket
 	socketS = socket(AF_INET, SOCK_DGRAM, 0);
+
+	// Bind socket to local address and port
 	bind(socketS, (sockaddr*)&local, sizeof(local));
 
+	// Get the actual bound IP/port (if INADDR_ANY)
 	socklen_t addrlen = sizeof(local);
 	getsockname(socketS, (sockaddr*)&local,&addrlen);
+
 	printf("Server: Receiving IP(s) used: %s\n", inet_ntoa(local.sin_addr));
 	printf("Server: Receiving port used: %d\n", htons(local.sin_port));
 	printf("Server: I\'m ready to receive a datagram...\n");
 
+	// Prepare Data to Send
 	std::vector<double> data;
 	data.push_back(0);
 	data.push_back(0.5);
@@ -59,6 +70,7 @@ int main(void)
 
 	std::cout << dataSend.size() << std::endl;
 
+	// receive client info
 	char ReceiveBuf[1024];
 	memset(ReceiveBuf, 0, sizeof(ReceiveBuf));
 
@@ -67,6 +79,7 @@ int main(void)
 		closesocket(socketS);
 		return 0;
 	}
+
 	std::cout << "Number of joint position needed: " << int(ReceiveBuf[0]) << std::endl;
 
 	if (int(ReceiveBuf[0]) != 2)
@@ -75,6 +88,8 @@ int main(void)
 		closesocket(socketS);
 		return 0;
 	}
+
+	// Send data in a loop until Ctrl+C
 
 	std::cout << "data is being send..." << std::endl;
 	while (!stop)

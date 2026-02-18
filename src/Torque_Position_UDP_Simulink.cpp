@@ -1,5 +1,6 @@
 #include "Torque_Position_UDP_Simulink.h"
 
+// Constructor
 TorqueAndPositionUDPSimulink::TorqueAndPositionUDPSimulink() : record_(false), outDirectory_("output"), threadStop_(false), newData_(false)
 {
 	// Init sockets to invalid (helps stop() on Linux/Windows)
@@ -9,10 +10,9 @@ TorqueAndPositionUDPSimulink::TorqueAndPositionUDPSimulink() : record_(false), o
 	fiberLengthSock_ = INVALID_SOCKET;
 	fiberVelSock_ = INVALID_SOCKET;
 	muscleForceSock_ = INVALID_SOCKET;
-
-	
 }
 
+// Destructor
 TorqueAndPositionUDPSimulink::~TorqueAndPositionUDPSimulink()
 {
 	delete feederPositionThread;
@@ -20,7 +20,9 @@ TorqueAndPositionUDPSimulink::~TorqueAndPositionUDPSimulink()
 	delete _xmlInterpreter;
 }
 
-
+//===========================================================================
+// INITIALIZATION
+//===========================================================================
 void TorqueAndPositionUDPSimulink::init(std::string& executableXMLFileName)
 {
 	ExecutionXmlReader xml(executableXMLFileName);
@@ -36,11 +38,6 @@ void TorqueAndPositionUDPSimulink::init(std::string& executableXMLFileName)
 		logger_->addLog(Logger::IK, dofName_);
 	}
 
-
-	#ifdef WIN32
-WSADATA wsaData;
-	WSAStartup(MAKEWORD(2, 2), &wsaData);
-	#endif
 //struct sockaddr_in local;
 	torqueAddr_.sin_family = AF_INET;
 	torqueAddr_.sin_port = htons(port_+1);
