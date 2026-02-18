@@ -38,7 +38,6 @@ inline int closesocket(SOCKET s) { return ::close(s); }
 // CLASS DEFINITION FOR PLUGIN ///////////////////////
 class  TorqueAndPositionUDPSimulink : public AngleAndComsumerPlugin {
 	public:
-
 		// Plugin Lifecycle
 		TorqueAndPositionUDPSimulink(); // Constructor
 		~TorqueAndPositionUDPSimulink(); // Destructor
@@ -67,61 +66,56 @@ class  TorqueAndPositionUDPSimulink : public AngleAndComsumerPlugin {
 		void setMuscleForceActive(const std::vector<double>& muscleForceActive){}
 		void setMuscleTendonStrain(const std::vector<double>& tendonStrain){}
 		void setTendonStrain (const std::vector<double>& tendonStrain){}
-
-
-
-		
-		
-
 		void setDirectory(std::string outDirectory, std::string inDirectory = std::string());
 		void setVerbose(int verbose){}
-		void setRecord(bool record)
-		{
-			record_ = record;
-		}
+		void setRecord(bool record){record_ = record;}
 
 	protected:
+		// UDP Receiver Threads
+		void positionFeed(); // listening for joint angles
+		void torqueIDFeed(); // listening for torque ID
+		std::thread* feederPositionThread; //
+		std::thread* feederTorqueIDThread; //
+		bool threadStop_; // Flag to signal threads to exit
 
-		void positionFeed();
-
-
-		void torqueIDFeed();
-
-		std::thread* feederPositionThread; 
-		std::thread* feederTorqueIDThread;
-
-		std::map<std::string, double> dataAngle_; 
+		// Received Data  
 		std::vector< double> data_;
 		std::vector< double> dataTorqueID_;
+		std::map<std::string, double> dataAngle_;
+		std::map<std::string, double> dataTorque_;
 		double timeStamp_;
 		double timeNow_;
-		std::map<std::string, double> dataTorque_;
-		OpenSimFileLogger<double>* logger_;
+		bool newData_; 
+
+		// Thread Safety
 		std::mutex mtxTime_;
 		std::mutex mtxData_;
 		std::mutex loggerMutex_;
 		std::mutex mtxDataTorqueID_;
-		std::string outDirectory_;
-		bool record_;
-		std::vector<std::string> dofName_;
-		bool threadStop_;
-		bool newData_; 
+		
+		// Configuration 
 		XMLInterpreter* _xmlInterpreter;
-
-		std::string ip_;
 		int port_;
+		std::string ip_;
+		std::string outDirectory_;
+		std::vector<std::string> dofName_;
+		bool record_;
 
-		SOCKET positionSock_;
-		SOCKET torqueIDSock_;
-		SOCKET torqueSock_;
-		SOCKET fiberLengthSock_;
-		SOCKET fiberVelSock_;
-		SOCKET muscleForceSock_;
-		struct sockaddr_in torqueAddr_;
-		struct sockaddr_in fiberVelAddr_;
-		struct sockaddr_in fiberLengthAddr_;
-		struct sockaddr_in muscleForceAddr_;
-		int fromlen_;
+		// Logging
+		OpenSimFileLogger<double>* logger_;
+
+		// Sockets
+		SOCKET positionSock_; // joint angles
+		SOCKET torqueIDSock_; // torque IDs
+		SOCKET torqueSock_; // torque output
+		SOCKET fiberLengthSock_; //fiber lengths
+		SOCKET fiberVelSock_; //fiber velocities
+		SOCKET muscleForceSock_; //muscle forces
+		struct sockaddr_in torqueAddr_; // address for torque output
+		struct sockaddr_in fiberVelAddr_; // address for fiber velocity
+		struct sockaddr_in fiberLengthAddr_; // address for fiber length
+		struct sockaddr_in muscleForceAddr_; // address for muscle force
+		int fromlen_; // ???
 };
 
 #endif
