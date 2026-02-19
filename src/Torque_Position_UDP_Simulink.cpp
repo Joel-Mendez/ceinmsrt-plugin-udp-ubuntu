@@ -39,7 +39,7 @@ void TorqueAndPositionUDPSimulink::init(std::string& executableXMLFileName)
 		logger_->addLog(Logger::IK, dofName_);
 	}
 
-/	// Torque Output Sockets
+	// Torque Output Sockets
 	torqueAddr_.sin_family = AF_INET;
 	torqueAddr_.sin_port = htons(port_+1);
 	torqueAddr_.sin_addr.s_addr = inet_addr(ip_.c_str());//INADDR_ANY;//
