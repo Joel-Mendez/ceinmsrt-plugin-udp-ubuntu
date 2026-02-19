@@ -8,3 +8,28 @@ Plugin [installation](#installation) and [compilation](https://ceinms-docs.readt
 # UDP Plugin
 
 Plugin for sending torque from CEINMS-RT and receiving position and torque (from sensor) via UDP.
+
+# Installing CEINMS-RT Plugin
+- Working from `jetson-orin-nano` branch. New branch:  `udp_plugin`
+- cloning plugin `ceinmsrt-plugin-udp-cpp` repo into corresponding folder `plugin/TorquePositionUDPPlugin`
+
+# Delete and recreate build directory
+```sh
+rm -rf build
+mkdir build
+cd build
+```
+
+# Run cmake with additional flags
+Set `-DCOMPILE_PLUGIN=ON` and `-DCOMPILE_TORQUE_POSITION_UDP_SIMULINK_PLUGIN=ON` (Second flag is dependent on the plugin. Defined in the plugin's cmake file)
+
+Run: `cmake ..   -DUSE_GUI=OFF   -DCOMPILE_PLUGIN=ON  -DCOMPILE_TORQUE_POSITION_UDP_SIMULINK_PLUGIN=ON  -DOpenSim_DIR=~/opensim-core/cmake   -Wno-dev   -DCMAKE_CXX_FLAGS="-std=c++14 -w"   -DCALIBRATION_REFLEX=ON   -DCMAKE_BUILD_TYPE=Debug`
+
+`cmake --build .`
+
+`sudo cmake --install .`
+
+# Run CEINMS-RT
+`./bin/Unix/CEINMS -e ./cfg/LowerLimbModel/executionRT.xml -s ./cfg/LowerLimbModel/data/subjectCalibrated.xml -p ./cfg/LowerLimbModel/data/walk36 -g -t 5 -r ./recordings -v 3`
+
+Note: remove -p modifier ... add plugin to `executionRT.xml`. 
