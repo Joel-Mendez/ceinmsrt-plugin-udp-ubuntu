@@ -45,6 +45,20 @@ void TorqueAndPositionUDPSimulink::init(std::string& xmlName, std::string& execu
 	// Start Receiver Threads
 	feederPositionThread = new std::thread(&TorqueAndPositionUDPSimulink::positionFeed, this);
 	feederTorqueIDThread = new std::thread(&TorqueAndPositionUDPSimulink::torqueIDFeed, this);
+
+	// Pre-populate maps with zeros
+	for (const auto& name : dofName_)
+	{
+		dataAngle_[name] = 0.0;
+		dataTorque_[name] = 0.0;
+	}
+	data_.resize(dofName_.size(), 0.0);
+	dataTorqueID_.resize(dofName_.size(), 0.0);
+
+	for (const auto& name : muscleName_)
+	{
+		dataEMGMap_[name] = 0.0;
+	}
 }
 
 //===========================================================================
@@ -114,7 +128,7 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapTor
 // Torque ID Map
 const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapEMG()
 {
-	
+	return dataEMGMap_;
 }
 
 // Time Stamp

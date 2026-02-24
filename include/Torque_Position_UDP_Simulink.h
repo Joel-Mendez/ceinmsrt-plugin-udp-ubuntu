@@ -61,7 +61,7 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		// Stubs (Simply carried over from AngleAndConsumerPlugin)
 		void setDofName(const std::vector<std::string>& dofName){dofName_ = dofName;}
 		void setDofStiffness(const std::vector<double>& dofStiffness){}
-		void setMuscleName(const std::vector<std::string>& muscleName){}
+		void setMuscleName(const std::vector<std::string>& muscleName){muscleName_ = muscleName;}
 		void setOutputTimeStamp(const double& timeStamp){}
 		void setDirectory(std::string outDirectory, std::string inDirectory = std::string());
 		void setVerbose(int verbose){}
@@ -80,6 +80,7 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		std::vector< double> dataTorqueID_;
 		std::map<std::string, double> dataAngle_;
 		std::map<std::string, double> dataTorque_;
+		std::map<std::string, double> dataEMGMap_;
 		double timeStamp_;
 		double timeNow_;
 		bool newData_; 
@@ -96,6 +97,7 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		std::string ip_;
 		std::string outDirectory_;
 		std::vector<std::string> dofName_;
+		std::vector<std::string> muscleName_;
 		bool record_;
 
 		// Logging
