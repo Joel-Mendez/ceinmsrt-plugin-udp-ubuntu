@@ -45,12 +45,4 @@ if(UNIX)
 		pthread
 	)
 	
-	# Executables
-	ADD_EXECUTABLE(testUDPPlugin testUDPPlugin.cpp)
-	target_compile_features(testUDPPlugin PRIVATE cxx_std_17)
-	TARGET_LINK_LIBRARIES(testUDPPlugin ${PLUGIN_NAME})
-
-	ADD_EXECUTABLE(testServerPosition testServerPosition.cpp)
-	TARGET_LINK_LIBRARIES(testServerPosition pthread)
-
 endif()
