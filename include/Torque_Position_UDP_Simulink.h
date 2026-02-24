@@ -109,14 +109,7 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		SOCKET positionSock_; // joint angles
 		SOCKET torqueIDSock_; // torque IDs
 		SOCKET torqueSock_; // torque output
-		SOCKET fiberLengthSock_; //fiber lengths
-		SOCKET fiberVelSock_; //fiber velocities
-		SOCKET muscleForceSock_; //muscle forces
 		struct sockaddr_in torqueAddr_; // address for torque output
-		struct sockaddr_in fiberVelAddr_; // address for fiber velocity
-		struct sockaddr_in fiberLengthAddr_; // address for fiber length
-		struct sockaddr_in muscleForceAddr_; // address for muscle force
-		int fromlen_; // ???
 };
 
 #endif

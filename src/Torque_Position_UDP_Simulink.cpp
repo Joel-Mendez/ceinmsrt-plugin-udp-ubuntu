@@ -7,9 +7,6 @@ TorqueAndPositionUDPSimulink::TorqueAndPositionUDPSimulink() : record_(false), o
 	positionSock_ = INVALID_SOCKET;
 	torqueIDSock_ = INVALID_SOCKET;
 	torqueSock_ = INVALID_SOCKET;
-	fiberLengthSock_ = INVALID_SOCKET;
-	fiberVelSock_ = INVALID_SOCKET;
-	muscleForceSock_ = INVALID_SOCKET;
 }
 
 // Destructor
@@ -258,9 +255,6 @@ void TorqueAndPositionUDPSimulink::stop()
 
 	// Close Sockets
 	closesocket(torqueSock_);
-	closesocket(fiberLengthSock_);
-	closesocket(fiberVelSock_);
-	closesocket(muscleForceSock_);
 	closesocket(torqueIDSock_);
 }
 
