@@ -42,13 +42,14 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		TorqueAndPositionUDPSimulink(); // Constructor
 		~TorqueAndPositionUDPSimulink(); // Destructor
 
-		void init(std::string& executableXMLFileName); // Initialize from XML File 
+		void init(std::string& xmlName, std::string& executionName); // Initialize from XML File 
 		void stop(); // Joins threads, closes socket
 
 		// Input Data (From Simulink)
 		const std::map<std::string, double>& GetDataMap();
 		const std::map<std::string, double>& GetDataMapTorque();
-		const double& GetAngleTimeStamp();
+		// const double& GetAngleTimeStamp();
+		const double& getTime();
 		const std::vector<std::string>& GetDofName(){return dofName_;}
 
 		// Output Data (To Simulink)
