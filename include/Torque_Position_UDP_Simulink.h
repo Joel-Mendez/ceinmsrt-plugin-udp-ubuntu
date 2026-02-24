@@ -63,10 +63,6 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		void setDofStiffness(const std::vector<double>& dofStiffness){}
 		void setMuscleName(const std::vector<std::string>& muscleName){}
 		void setOutputTimeStamp(const double& timeStamp){}
-		void setMuscleForcePassive(const std::vector<double>& muscleForcePassive){}
-		void setMuscleForceActive(const std::vector<double>& muscleForceActive){}
-		void setMuscleTendonStrain(const std::vector<double>& tendonStrain){}
-		void setTendonStrain (const std::vector<double>& tendonStrain){}
 		void setDirectory(std::string outDirectory, std::string inDirectory = std::string());
 		void setVerbose(int verbose){}
 		void setRecord(bool record){record_ = record;}
