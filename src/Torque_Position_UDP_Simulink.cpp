@@ -120,25 +120,17 @@ const double& TorqueAndPositionUDPSimulink::GetAngleTimeStamp()
 void TorqueAndPositionUDPSimulink::positionFeed()
 {
 	// Configure UDP Socket
-	struct sockaddr_in serverInfo;
-	socklen_t len = sizeof(serverInfo);
-	serverInfo.sin_family = AF_INET;
-	serverInfo.sin_port = htons(port_);
-	serverInfo.sin_addr.s_addr = inet_addr(ip_.c_str());
+	struct sockaddr_in from;
+	socklen_t fromlen = sizeof(from);
+
+	struct sockaddr_in local;
+	local.sin_family = AF_INET;
+	local.sin_port = htons(port_);
+	local.sin_addr.s_addr = INADDR_ANY;
 
 	std::cout << "IP position: " << ip_ << " port position: " << port_ << std::endl;
 	positionSock_ = socket(AF_INET, SOCK_DGRAM, 0);
-
-	// Handshake (number of DOFs expected)
-	char buffer[1];
-	buffer[0] = dofName_.size();
-
-	if (sendto(positionSock_, buffer, sizeof(buffer), 0, (sockaddr*)&serverInfo, len) == SOCKET_ERROR)
-	{
-		std::cout << "error: sendto" << std::endl;
-		closesocket(positionSock_);
-		exit(-1);
-	}
+	bind(positionSock_, (sockaddr*)&local, sizeof(local));
 
 	const int NBOFCHANNEL = dofName_.size(); //??
 	double timeInitCpy; //??
@@ -151,7 +143,7 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 		tempData.resize(NBOFCHANNEL);
 		dataChar.resize(sizeof(double) * tempData.size());
 
-		recvfrom(positionSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&serverInfo, &len);
+		recvfrom(positionSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&from, &fromlen);
 		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
 
 		std::cout<<"Angles: ";
@@ -183,24 +175,17 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 void TorqueAndPositionUDPSimulink::torqueIDFeed()
 {
 	// Configure UDP Socket
-	struct sockaddr_in serverInfo;
-	socklen_t len = sizeof(serverInfo);
-	serverInfo.sin_family = AF_INET;
-	serverInfo.sin_port = htons(port_+2);
-	serverInfo.sin_addr.s_addr = inet_addr(ip_.c_str());
+	struct sockaddr_in from;
+	socklen_t fromlen = sizeof(from);
+
+	struct sockaddr_in local;
+	local.sin_family = AF_INET;
+	local.sin_port = htons(port_+2);
+	local.sin_addr.s_addr = INADDR_ANY;
 
 	std::cout << "IP Torque ID: " << ip_ << " port Torque ID: " << port_ + 2 << std::endl;
 	torqueIDSock_ = socket(AF_INET, SOCK_DGRAM, 0);
-
-	// Handshake
-	char buffer[1];
-	buffer[0] = dofName_.size();
-	if (sendto(torqueIDSock_, buffer, sizeof(buffer), 0, (sockaddr*)&serverInfo, len) == SOCKET_ERROR)
-	{
-		std::cout << "error: sendto" << std::endl;
-		closesocket(torqueIDSock_);
-		exit(-1);
-	}
+	bind(torqueIDSock_, (sockaddr*)&local, sizeof(local));
 	
 	const int NBOFCHANNEL = dofName_.size();
 	double timeInitCpy;
@@ -213,7 +198,7 @@ void TorqueAndPositionUDPSimulink::torqueIDFeed()
 		tempData.resize(NBOFCHANNEL);
 		dataChar.resize(sizeof(double) * tempData.size());
 
-		recvfrom(torqueIDSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&serverInfo, &len);
+		recvfrom(torqueIDSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&from, &fromlen);
 		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
 
 		std::cout<<"ids: ";
