@@ -71,13 +71,16 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		// UDP Receiver Threads
 		void positionFeed(); // listening for joint angles
 		void torqueIDFeed(); // listening for torque ID
+		void emgFeed();
 		std::thread* feederPositionThread; //
 		std::thread* feederTorqueIDThread; //
+		std::thread* feederEMGThread;
 		bool threadStop_; // Flag to signal threads to exit
 
 		// Received Data  
 		std::vector< double> data_;
 		std::vector< double> dataTorqueID_;
+		std::vector< double> dataEMG_;
 		std::map<std::string, double> dataAngle_;
 		std::map<std::string, double> dataTorque_;
 		std::map<std::string, double> dataEMGMap_;
@@ -90,6 +93,7 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		std::mutex mtxData_;
 		std::mutex loggerMutex_;
 		std::mutex mtxDataTorqueID_;
+		std::mutex mtxDataEMG_;
 		
 		// Configuration 
 		XMLInterpreter* _xmlInterpreter;
@@ -107,6 +111,7 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		SOCKET positionSock_; // joint angles
 		SOCKET torqueIDSock_; // torque IDs
 		SOCKET torqueSock_; // torque output
+		SOCKET emgSock_;
 		struct sockaddr_in torqueAddr_; // address for torque output
 };
 

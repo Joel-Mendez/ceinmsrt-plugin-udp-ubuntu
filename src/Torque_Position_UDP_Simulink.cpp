@@ -55,10 +55,18 @@ void TorqueAndPositionUDPSimulink::init(std::string& xmlName, std::string& execu
 	data_.resize(dofName_.size(), 0.0);
 	dataTorqueID_.resize(dofName_.size(), 0.0);
 
-	for (const auto& name : muscleName_)
-	{
-		dataEMGMap_[name] = 0.0;
-	}
+	// for (const auto& name : muscleName_)
+	// {
+	// 	dataEMGMap_[name] = 0.0;
+	// }
+
+	// std::cout << "=== PRE-POPULATE ===" << std::endl;
+	// std::cout << "DOFs: " << dofName_.size() << std::endl;
+	// for (auto& p : dataAngle_)
+	// 	std::cout << "  angle: " << p.first << std::endl;
+	// std::cout << "Muscles: " << muscleName_.size() << std::endl;
+	// for (auto& p : dataEMGMap_)
+	// 	std::cout << "  emg: " << p.first << std::endl;
 }
 
 //===========================================================================
@@ -96,10 +104,10 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapAng
 			dataAngle_[*it] = dataSafe[std::distance<std::vector<std::string>::const_iterator>(dofName_.begin(), it)];
 
 	// Map of angles
-	std::cout << "dataAngle_ keys: ";
-	for (auto& p : dataAngle_)
-		std::cout << "[" << p.first << "=" << p.second << "] ";
-	std::cout << " | data size: " << data_.size() << std::endl;
+	// std::cout << "dataAngle_ keys: ";
+	// for (auto& p : dataAngle_)
+	// 	std::cout << "[" << p.first << "=" << p.second << "] ";
+	// std::cout << " | data size: " << data_.size() << std::endl;
 
 	return dataAngle_;
 }
@@ -117,18 +125,38 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapTor
 		for (std::vector<std::string>::const_iterator it = dofName_.begin(); it != dofName_.end(); it++)
 			dataTorque_[*it] = dataSafe[std::distance<std::vector<std::string>::const_iterator>(dofName_.begin(), it)];
 
-	std::cout << "dataTorque_ keys: ";
-	for (auto& p : dataTorque_)
-		std::cout << "[" << p.first << "=" << p.second << "] ";
-	std::cout << " | data size: " << data_.size() << std::endl;
+	// std::cout << "dataTorque_ keys: ";
+	// for (auto& p : dataTorque_)
+	// 	std::cout << "[" << p.first << "=" << p.second << "] ";
+	// std::cout << " | data size: " << data_.size() << std::endl;
 
 	return dataTorque_;
 }
 
-// Torque ID Map
+// EMG Map
 const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapEMG()
 {
-	return dataEMGMap_;
+    if (dataEMGMap_.empty() && !muscleName_.empty())
+    {
+        for (const auto& name : muscleName_)
+            dataEMGMap_[name] = 0.0;
+    }
+
+    std::vector<double> dataSafe;
+    mtxDataEMG_.lock();
+    dataSafe = dataEMG_;
+    mtxDataEMG_.unlock();
+
+    if (dataSafe.size() != 0)
+        for (size_t i = 0; i < muscleName_.size() && i < dataSafe.size(); i++)
+            dataEMGMap_[muscleName_[i]] = dataSafe[i];
+
+	std::cout << "dataEMGMap_ keys: ";
+	for (auto& p : dataEMGMap_)
+		std::cout << "[" << p.first << "=" << p.second << "] ";
+	std::cout << std::endl;
+
+    return dataEMGMap_;
 }
 
 // Time Stamp
@@ -145,6 +173,7 @@ const double& TorqueAndPositionUDPSimulink::getTime()
 ////////////////////////////////////////////////////////
 void TorqueAndPositionUDPSimulink::positionFeed()
 {
+	std::this_thread::sleep_for(std::chrono::seconds(2));
 	// Configure UDP Socket
 	struct sockaddr_in from;
 	socklen_t fromlen = sizeof(from);
@@ -186,12 +215,12 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 		data_ = tempData;
 		mtxData_.unlock();
 
-		if (record_)
-		{
-			loggerMutex_.lock();
-			logger_->log(Logger::IK, timeInitCpy, tempData);
-			loggerMutex_.unlock();
-		}
+		// if (record_)
+		// {
+		// 	loggerMutex_.lock();
+		// 	logger_->log(Logger::IK, timeInitCpy, tempData);
+		// 	loggerMutex_.unlock();
+		// }
 	}
 
 	// Cleanup
@@ -200,6 +229,7 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 
 void TorqueAndPositionUDPSimulink::torqueIDFeed()
 {
+	std::this_thread::sleep_for(std::chrono::seconds(2));
 	// Configure UDP Socket
 	struct sockaddr_in from;
 	socklen_t fromlen = sizeof(from);
@@ -238,17 +268,53 @@ void TorqueAndPositionUDPSimulink::torqueIDFeed()
 		dataTorqueID_ = tempData;
 		mtxDataTorqueID_.unlock();
 
-		if (record_)
-		{
-			loggerMutex_.lock();
-			logger_->log(Logger::ID, timeInitCpy, tempData);
-			loggerMutex_.unlock();
-		}
+		// if (record_)
+		// {
+		// 	loggerMutex_.lock();
+		// 	logger_->log(Logger::ID, timeInitCpy, tempData);
+		// 	loggerMutex_.unlock();
+		// }
 
 	}
 
 	// Cleanup 
 	closesocket(torqueIDSock_);
+}
+
+void TorqueAndPositionUDPSimulink::emgFeed()
+{
+	std::this_thread::sleep_for(std::chrono::seconds(2));
+    struct sockaddr_in local;
+    struct sockaddr_in from;
+    socklen_t fromlen = sizeof(from);
+
+    local.sin_family = AF_INET;
+    local.sin_port = htons(port_ + 3);
+    local.sin_addr.s_addr = INADDR_ANY;
+
+    std::cout << "EMG: listening on port " << port_ + 3 << std::endl;
+
+    emgSock_ = socket(AF_INET, SOCK_DGRAM, 0);
+    bind(emgSock_, (sockaddr*)&local, sizeof(local));
+
+    const int NBOFCHANNEL = muscleName_.size();
+
+    while (!threadStop_)
+    {
+        std::vector<char> dataChar;
+        std::vector<double> tempData;
+        tempData.resize(NBOFCHANNEL);
+        dataChar.resize(sizeof(double) * tempData.size());
+
+        recvfrom(emgSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&from, &fromlen);
+        memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
+
+        mtxDataEMG_.lock();
+        dataEMG_ = tempData;
+        mtxDataEMG_.unlock();
+    }
+
+    closesocket(emgSock_);
 }
 
 ////////////////////////////////////////////////////////
