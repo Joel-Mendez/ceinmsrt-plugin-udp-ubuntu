@@ -114,6 +114,12 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapTor
 	return dataTorque_;
 }
 
+// Torque ID Map
+const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapEMG()
+{
+	
+}
+
 // Time Stamp
 const double& TorqueAndPositionUDPSimulink::getTime()
 {
