@@ -85,6 +85,7 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMap()
 			dataAngle_[*it] = dataSafe[std::distance<std::vector<std::string>::const_iterator>(dofName_.begin(), it)];
 
 	// Map of angles
+
 	return dataAngle_;
 }
 
@@ -153,6 +154,11 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 		recvfrom(positionSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&serverInfo, &len);
 		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
 
+		std::cout<<"Angles: ";
+		for (auto a: tempData)
+			std::cout<<a<<" ";
+		std::cout<<std::endl;
+
 		mtxTime_.lock();
 		timeStamp_ = rtb::getTime();
 		timeInitCpy = timeStamp_;
@@ -209,6 +215,11 @@ void TorqueAndPositionUDPSimulink::torqueIDFeed()
 
 		recvfrom(torqueIDSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&serverInfo, &len);
 		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
+
+		std::cout<<"ids: ";
+		for (auto a: tempData)
+			std::cout<<a<<" ";
+		std::cout<<std::endl;
 
 		timeInitCpy = rtb::getTime();
 
