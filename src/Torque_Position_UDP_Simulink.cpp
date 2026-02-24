@@ -26,7 +26,7 @@ TorqueAndPositionUDPSimulink::~TorqueAndPositionUDPSimulink()
 void TorqueAndPositionUDPSimulink::init(std::string& xmlName, std::string& executionName)
 {
 	// Parse XML to get IP and Port
-	ExecutionXmlReader xml(executableXMLFileName);
+	ExecutionXmlReader xml(executionName);
 	_xmlInterpreter = new XMLInterpreter(xml.getAngleFile());
 	_xmlInterpreter->readXML();
 	port_ = _xmlInterpreter->getPort();
@@ -71,7 +71,7 @@ void TorqueAndPositionUDPSimulink::setMuscleFiberVelocity(const std::vector<doub
 //===========================================================================
 
 // Joint Angle Map 
-const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMap()
+const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapAngle()
 {
 	// Retrieving copy of raw data
 	std::vector<double> dataSafe;
@@ -115,7 +115,7 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapTor
 }
 
 // Time Stamp
-const double& TorqueAndPositionUDPSimulink::GetAngleTimeStamp()
+const double& TorqueAndPositionUDPSimulink::getTime()
 {
 	mtxTime_.lock();
 	timeNow_ = timeStamp_;
