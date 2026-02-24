@@ -23,7 +23,7 @@ TorqueAndPositionUDPSimulink::~TorqueAndPositionUDPSimulink()
 //===========================================================================
 // INITIALIZATION
 //===========================================================================
-void TorqueAndPositionUDPSimulink::init(std::string& executableXMLFileName)
+void TorqueAndPositionUDPSimulink::init(std::string& xmlName, std::string& executionName)
 {
 	// Parse XML to get IP and Port
 	ExecutionXmlReader xml(executableXMLFileName);
