@@ -46,8 +46,9 @@ class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 		void stop(); // Joins threads, closes socket
 
 		// Input Data (From Simulink)
-		const std::map<std::string, double>& GetDataMap();
+		const std::map<std::string, double>& GetDataMapAngle();
 		const std::map<std::string, double>& GetDataMapTorque();
+		const std::map<std::string, double>& GetDataMapEMG();
 		// const double& GetAngleTimeStamp();
 		const double& getTime();
 		const std::vector<std::string>& GetDofName(){return dofName_;}
