@@ -29,14 +29,14 @@ typedef int SOCKET;
 inline int closesocket(SOCKET s) { return ::close(s); }
 
 // FOR CEINMS-RT ////////////////////////////////////
-#include <AngleAndComsumerPlugin.h>
+#include <EmgAndAngleComsumerPlugin.h>
 #include "OpenSimFileLogger.h"
 #include "ExecutionXmlReader.h"
 #include "XMLInterpreter.h"
 #include <getTime.h>
 
 // CLASS DEFINITION FOR PLUGIN ///////////////////////
-class  TorqueAndPositionUDPSimulink : public AngleAndComsumerPlugin {
+class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
 	public:
 		// Plugin Lifecycle
 		TorqueAndPositionUDPSimulink(); // Constructor
