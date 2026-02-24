@@ -29,7 +29,7 @@ typedef int SOCKET;
 inline int closesocket(SOCKET s) { return ::close(s); }
 
 // FOR CEINMS-RT ////////////////////////////////////
-#include <EmgAndAngleComsumerPlugin.h>
+#include <EmgAndAngleAndComsumerPlugin.h>
 #include "OpenSimFileLogger.h"
 #include "ExecutionXmlReader.h"
 #include "XMLInterpreter.h"

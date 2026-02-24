@@ -271,11 +271,11 @@ void TorqueAndPositionUDPSimulink::setDirectory(std::string outDirectory, std::s
 //////////////////////////////////////////////////////////////
 
 // Creating Plugin Instance
-extern "C" AngleAndComsumerPlugin* create() {
+extern "C" EmgAndAngleAndComsumerPlugin* create() {
 	return new TorqueAndPositionUDPSimulink;
 }
 
 // Destroying Plugin Instance
-extern "C" void destroy(AngleAndComsumerPlugin* p) {
+extern "C" void destroy(EmgAndAngleAndComsumerPlugin* p) {
 	delete p;
 }
