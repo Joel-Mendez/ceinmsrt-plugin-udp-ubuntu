@@ -54,19 +54,6 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	}
 	data_.resize(dofName_.size(), 0.0);
 	dataTorqueID_.resize(dofName_.size(), 0.0);
-
-	// for (const auto& name : muscleName_)
-	// {
-	// 	dataEMGMap_[name] = 0.0;
-	// }
-
-	// std::cout << "=== PRE-POPULATE ===" << std::endl;
-	// std::cout << "DOFs: " << dofName_.size() << std::endl;
-	// for (auto& p : dataAngle_)
-	// 	std::cout << "  angle: " << p.first << std::endl;
-	// std::cout << "Muscles: " << muscleName_.size() << std::endl;
-	// for (auto& p : dataEMGMap_)
-	// 	std::cout << "  emg: " << p.first << std::endl;
 }
 
 //===========================================================================
@@ -103,19 +90,12 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapAngle()
 		for (std::vector<std::string>::const_iterator it = dofName_.begin(); it != dofName_.end(); it++)
 			dataAngle_[*it] = dataSafe[std::distance<std::vector<std::string>::const_iterator>(dofName_.begin(), it)];
 
-	// Map of angles
-	// std::cout << "dataAngle_ keys: ";
-	// for (auto& p : dataAngle_)
-	// 	std::cout << "[" << p.first << "=" << p.second << "] ";
-	// std::cout << " | data size: " << data_.size() << std::endl;
-
 	return dataAngle_;
 }
 
 // Torque ID Map
 const std::map<std::string, double>& UDP_Plugin::GetDataMapTorque()
 {
-	
 	std::vector<double> dataSafe;
 	mtxDataTorqueID_.lock();
 	dataSafe = dataTorqueID_;
@@ -124,11 +104,6 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapTorque()
 	if (dataSafe.size() != 0)
 		for (std::vector<std::string>::const_iterator it = dofName_.begin(); it != dofName_.end(); it++)
 			dataTorque_[*it] = dataSafe[std::distance<std::vector<std::string>::const_iterator>(dofName_.begin(), it)];
-
-	// std::cout << "dataTorque_ keys: ";
-	// for (auto& p : dataTorque_)
-	// 	std::cout << "[" << p.first << "=" << p.second << "] ";
-	// std::cout << " | data size: " << data_.size() << std::endl;
 
 	return dataTorque_;
 }
@@ -150,11 +125,6 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapEMG()
     if (dataSafe.size() != 0)
         for (size_t i = 0; i < muscleName_.size() && i < dataSafe.size(); i++)
             dataEMGMap_[muscleName_[i]] = dataSafe[i];
-
-	// std::cout << "dataEMGMap_ keys: ";
-	// for (auto& p : dataEMGMap_)
-	// 	std::cout << "[" << p.first << "=" << p.second << "] ";
-	// std::cout << std::endl;
 
     return dataEMGMap_;
 }
@@ -200,11 +170,6 @@ void UDP_Plugin::positionFeed()
 
 		recvfrom(positionSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&from, &fromlen);
 		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
-
-		// std::cout<<"Angles: ";
-		// for (auto a: tempData)
-		// 	std::cout<<a<<" ";
-		// std::cout<<std::endl;
 
 		mtxTime_.lock();
 		timeStamp_ = rtb::getTime();
@@ -256,11 +221,6 @@ void UDP_Plugin::torqueIDFeed()
 
 		recvfrom(torqueIDSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&from, &fromlen);
 		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
-
-		// std::cout<<"ids: ";
-		// for (auto a: tempData)
-		// 	std::cout<<a<<" ";
-		// std::cout<<std::endl;
 
 		timeInitCpy = rtb::getTime();
 
