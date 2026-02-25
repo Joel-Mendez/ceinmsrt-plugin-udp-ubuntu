@@ -36,6 +36,7 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	{
 		logger_ = new OpenSimFileLogger<double>(outDirectory_);
 		logger_->addLog(Logger::IK, dofName_);
+		logger_->addLog(Logger::ID, dofName_);
 	}
 
 	// Torque Output Sockets
@@ -155,7 +156,6 @@ const double& UDP_Plugin::getTime()
 ////////////////////////////////////////////////////////
 void UDP_Plugin::positionFeed()
 {
-	// std::this_thread::sleep_for(std::chrono::seconds(2));
 	// Configure UDP Socket
 	struct sockaddr_in from;
 	socklen_t fromlen = sizeof(from);
@@ -169,8 +169,8 @@ void UDP_Plugin::positionFeed()
 	positionSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 	bind(positionSock_, (sockaddr*)&local, sizeof(local));
 
-	const int NBOFCHANNEL = dofName_.size(); //??
-	double timeInitCpy; //??
+	const int NBOFCHANNEL = dofName_.size(); 
+	double timeInitCpy; 
 
 	// Main Loop
 	while (!threadStop_)
@@ -192,12 +192,12 @@ void UDP_Plugin::positionFeed()
 		data_ = tempData;
 		mtxData_.unlock();
 
-		// if (record_)
-		// {
-		// 	loggerMutex_.lock();
-		// 	logger_->log(Logger::IK, timeInitCpy, tempData);
-		// 	loggerMutex_.unlock();
-		// }
+		if (record_)
+		{
+			loggerMutex_.lock();
+			logger_->log(Logger::IK, timeInitCpy, tempData);
+			loggerMutex_.unlock();
+		}
 	}
 
 	// Cleanup
@@ -206,7 +206,6 @@ void UDP_Plugin::positionFeed()
 
 void UDP_Plugin::torqueIDFeed()
 {
-	// std::this_thread::sleep_for(std::chrono::seconds(2));
 	// Configure UDP Socket
 	struct sockaddr_in from;
 	socklen_t fromlen = sizeof(from);
@@ -240,13 +239,12 @@ void UDP_Plugin::torqueIDFeed()
 		dataTorqueID_ = tempData;
 		mtxDataTorqueID_.unlock();
 
-		// if (record_)
-		// {
-		// 	loggerMutex_.lock();
-		// 	logger_->log(Logger::ID, timeInitCpy, tempData);
-		// 	loggerMutex_.unlock();
-		// }
-
+		if (record_)
+		{
+			loggerMutex_.lock();
+			logger_->log(Logger::ID, timeInitCpy, tempData);
+			loggerMutex_.unlock();
+		}
 	}
 
 	// Cleanup 
