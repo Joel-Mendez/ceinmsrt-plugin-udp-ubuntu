@@ -41,7 +41,6 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// Plugin Lifecycle
 		UDP_Plugin(); // Constructor
 		~UDP_Plugin(); // Destructor
-
 		void init(std::string& xmlName, std::string& executionName); // Initialize from XML File 
 		void stop(); // Joins threads, closes socket
 
@@ -58,7 +57,7 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		void setMuscleFiberLength(const std::vector<double>& muscleFiberLength);
 		void setMuscleFiberVelocity(const std::vector<double>& muscleFiberVelocity);
 
-		// Stubs (Simply carried over from AngleAndConsumerPlugin)
+		// Configuration
 		void setDofName(const std::vector<std::string>& dofName){dofName_ = dofName;}
 		void setDofStiffness(const std::vector<double>& dofStiffness){}
 		void setMuscleName(const std::vector<std::string>& muscleName){muscleName_ = muscleName;}
@@ -71,19 +70,22 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// UDP Receiver Threads
 		void positionFeed(); // listening for joint angles
 		void torqueIDFeed(); // listening for torque ID
-		void emgFeed();
-		std::thread* feederPositionThread; //
-		std::thread* feederTorqueIDThread; //
+		void emgFeed();		 // listening for emg signals
+		std::thread* feederPositionThread; 
+		std::thread* feederTorqueIDThread; 
 		std::thread* feederEMGThread;
-		bool threadStop_; // Flag to signal threads to exit
+		bool threadStop_; 
 
 		// Received Data  
-		std::vector< double> data_;
-		std::vector< double> dataTorqueID_;
-		std::vector< double> dataEMG_;
-		std::map<std::string, double> dataAngle_;
-		std::map<std::string, double> dataTorque_;
-		std::map<std::string, double> dataEMGMap_;
+		//	Raw Data
+		std::vector< double> data_;			// joint angles
+		std::vector< double> dataTorqueID_;	// inverse dynamics
+		std::vector< double> dataEMG_;		// emg signals
+		// 	Maps 
+		std::map<std::string, double> dataAngle_; 	// map to DOF
+		std::map<std::string, double> dataTorque_;	// map to DOF
+		std::map<std::string, double> dataEMGMap_;	// map to muscle name
+		
 		double timeStamp_;
 		double timeNow_;
 		bool newData_; 
