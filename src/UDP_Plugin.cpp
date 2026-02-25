@@ -151,10 +151,10 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapEMG()
         for (size_t i = 0; i < muscleName_.size() && i < dataSafe.size(); i++)
             dataEMGMap_[muscleName_[i]] = dataSafe[i];
 
-	std::cout << "dataEMGMap_ keys: ";
-	for (auto& p : dataEMGMap_)
-		std::cout << "[" << p.first << "=" << p.second << "] ";
-	std::cout << std::endl;
+	// std::cout << "dataEMGMap_ keys: ";
+	// for (auto& p : dataEMGMap_)
+	// 	std::cout << "[" << p.first << "=" << p.second << "] ";
+	// std::cout << std::endl;
 
     return dataEMGMap_;
 }

@@ -5,7 +5,7 @@ if(UNIX)
 	# Source File 
 	ADD_LIBRARY(${PLUGIN_NAME} 
 		SHARED 
-		${PLUGIN_NAME}.cpp
+		UDP_Plugin.cpp
 	)
 
 	# Add Dependencies 
