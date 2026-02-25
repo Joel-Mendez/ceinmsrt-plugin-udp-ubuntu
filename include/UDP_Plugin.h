@@ -1,5 +1,5 @@
-#ifndef TORQUE_POSITION_UDP_SIMULINK_H
-#define TORQUE_POSITION_UDP_SIMULINK_H
+#ifndef UDP_PLUGIN_H
+#define UDP_PLUGIN_H
 
 // STANDARD LIBRARIES ////////////////////////////////
 #include <string>
@@ -36,11 +36,11 @@ inline int closesocket(SOCKET s) { return ::close(s); }
 #include <getTime.h>
 
 // CLASS DEFINITION FOR PLUGIN ///////////////////////
-class  TorqueAndPositionUDPSimulink : public EmgAndAngleAndComsumerPlugin {
+class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 	public:
 		// Plugin Lifecycle
-		TorqueAndPositionUDPSimulink(); // Constructor
-		~TorqueAndPositionUDPSimulink(); // Destructor
+		UDP_Plugin(); // Constructor
+		~UDP_Plugin(); // Destructor
 
 		void init(std::string& xmlName, std::string& executionName); // Initialize from XML File 
 		void stop(); // Joins threads, closes socket

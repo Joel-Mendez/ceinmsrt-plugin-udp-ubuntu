@@ -1,29 +1,11 @@
-if(WIN32)
-
-	ADD_EXECUTABLE(testServerTorqueID testServerTorqueID.cpp)
-	TARGET_LINK_LIBRARIES(testServerTorqueID pthread)
-
-	ADD_EXECUTABLE(testServerTorque testServerTorque.cpp)
-	TARGET_LINK_LIBRARIES(testServerTorque pthread)
-
-	ADD_EXECUTABLE(testServerFibLen testServerFibLen.cpp)
-	TARGET_LINK_LIBRARIES(testServerFibLen pthread)
-
-	ADD_EXECUTABLE(testServerFibVel testServerFibVel.cpp)
-	TARGET_LINK_LIBRARIES(testServerFibVel pthread)
-
-	ADD_EXECUTABLE(testServerMusFor testServerMusFor.cpp)
-	TARGET_LINK_LIBRARIES(testServerMusFor pthread)
-endif()
-
 if(UNIX)
 	# Specify plugin name 
-	set(PLUGIN_NAME Torque_Position_UDP_Simulink)
+	set(PLUGIN_NAME UDP_Plugin)
 	
 	# Source File 
 	ADD_LIBRARY(${PLUGIN_NAME} 
 		SHARED 
-		Torque_Position_UDP_Simulink.cpp
+		${PLUGIN_NAME}.cpp
 	)
 
 	# Add Dependencies 

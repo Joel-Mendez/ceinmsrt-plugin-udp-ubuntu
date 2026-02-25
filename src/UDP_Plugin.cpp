@@ -1,7 +1,7 @@
-#include "Torque_Position_UDP_Simulink.h"
+#include "UDP_Plugin.h"
 
 // Constructor
-TorqueAndPositionUDPSimulink::TorqueAndPositionUDPSimulink() : record_(false), outDirectory_("output"), threadStop_(false), newData_(false)
+UDP_Plugin::UDP_Plugin() : record_(false), outDirectory_("output"), threadStop_(false), newData_(false)
 {
 	// Init sockets to invalid (helps stop() on Linux/Windows)
 	positionSock_ = INVALID_SOCKET;
@@ -10,7 +10,7 @@ TorqueAndPositionUDPSimulink::TorqueAndPositionUDPSimulink() : record_(false), o
 }
 
 // Destructor
-TorqueAndPositionUDPSimulink::~TorqueAndPositionUDPSimulink()
+UDP_Plugin::~UDP_Plugin()
 {
 	delete feederPositionThread;
 	delete feederTorqueIDThread;
@@ -20,7 +20,7 @@ TorqueAndPositionUDPSimulink::~TorqueAndPositionUDPSimulink()
 //===========================================================================
 // INITIALIZATION
 //===========================================================================
-void TorqueAndPositionUDPSimulink::init(std::string& xmlName, std::string& executionName)
+void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 {
 	// Parse XML to get IP and Port
 	ExecutionXmlReader xml(executionName);
@@ -43,8 +43,8 @@ void TorqueAndPositionUDPSimulink::init(std::string& xmlName, std::string& execu
 	torqueSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 
 	// Start Receiver Threads
-	feederPositionThread = new std::thread(&TorqueAndPositionUDPSimulink::positionFeed, this);
-	feederTorqueIDThread = new std::thread(&TorqueAndPositionUDPSimulink::torqueIDFeed, this);
+	feederPositionThread = new std::thread(&UDP_Plugin::positionFeed, this);
+	feederTorqueIDThread = new std::thread(&UDP_Plugin::torqueIDFeed, this);
 
 	// Pre-populate maps with zeros
 	for (const auto& name : dofName_)
@@ -72,7 +72,7 @@ void TorqueAndPositionUDPSimulink::init(std::string& xmlName, std::string& execu
 //===========================================================================
 // DATA OUTPUT
 //===========================================================================
-void TorqueAndPositionUDPSimulink::setDofTorque(const std::vector<double>& dofTorque)
+void UDP_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
 	std::vector<char> buffer;
 	buffer.resize(sizeof(double) * dofTorque.size());
@@ -81,16 +81,16 @@ void TorqueAndPositionUDPSimulink::setDofTorque(const std::vector<double>& dofTo
 }
 
 // Unused
-void TorqueAndPositionUDPSimulink::setMuscleForce(const std::vector<double>& muscleForce){}
-void TorqueAndPositionUDPSimulink::setMuscleFiberLength(const std::vector<double>& muscleFiberLength){}
-void TorqueAndPositionUDPSimulink::setMuscleFiberVelocity(const std::vector<double>& muscleFiberVelocity){}
+void UDP_Plugin::setMuscleForce(const std::vector<double>& muscleForce){}
+void UDP_Plugin::setMuscleFiberLength(const std::vector<double>& muscleFiberLength){}
+void UDP_Plugin::setMuscleFiberVelocity(const std::vector<double>& muscleFiberVelocity){}
 
 //===========================================================================
 // DATA INPUT
 //===========================================================================
 
 // Joint Angle Map 
-const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapAngle()
+const std::map<std::string, double>& UDP_Plugin::GetDataMapAngle()
 {
 	// Retrieving copy of raw data
 	std::vector<double> dataSafe;
@@ -113,7 +113,7 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapAng
 }
 
 // Torque ID Map
-const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapTorque()
+const std::map<std::string, double>& UDP_Plugin::GetDataMapTorque()
 {
 	
 	std::vector<double> dataSafe;
@@ -134,7 +134,7 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapTor
 }
 
 // EMG Map
-const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapEMG()
+const std::map<std::string, double>& UDP_Plugin::GetDataMapEMG()
 {
     if (dataEMGMap_.empty() && !muscleName_.empty())
     {
@@ -160,7 +160,7 @@ const std::map<std::string, double>& TorqueAndPositionUDPSimulink::GetDataMapEMG
 }
 
 // Time Stamp
-const double& TorqueAndPositionUDPSimulink::getTime()
+const double& UDP_Plugin::getTime()
 {
 	mtxTime_.lock();
 	timeNow_ = timeStamp_;
@@ -171,7 +171,7 @@ const double& TorqueAndPositionUDPSimulink::getTime()
 ////////////////////////////////////////////////////////
 // RECEIVER THREADS
 ////////////////////////////////////////////////////////
-void TorqueAndPositionUDPSimulink::positionFeed()
+void UDP_Plugin::positionFeed()
 {
 	std::this_thread::sleep_for(std::chrono::seconds(2));
 	// Configure UDP Socket
@@ -227,7 +227,7 @@ void TorqueAndPositionUDPSimulink::positionFeed()
 	closesocket(positionSock_);
 }
 
-void TorqueAndPositionUDPSimulink::torqueIDFeed()
+void UDP_Plugin::torqueIDFeed()
 {
 	std::this_thread::sleep_for(std::chrono::seconds(2));
 	// Configure UDP Socket
@@ -281,7 +281,7 @@ void TorqueAndPositionUDPSimulink::torqueIDFeed()
 	closesocket(torqueIDSock_);
 }
 
-void TorqueAndPositionUDPSimulink::emgFeed()
+void UDP_Plugin::emgFeed()
 {
 	std::this_thread::sleep_for(std::chrono::seconds(2));
     struct sockaddr_in local;
@@ -320,7 +320,7 @@ void TorqueAndPositionUDPSimulink::emgFeed()
 ////////////////////////////////////////////////////////
 // SHUTDOWN
 ////////////////////////////////////////////////////////
-void TorqueAndPositionUDPSimulink::stop()
+void UDP_Plugin::stop()
 {
 	threadStop_ = true;
 	feederPositionThread->join();
@@ -341,7 +341,7 @@ void TorqueAndPositionUDPSimulink::stop()
 /////////////////////////////////////////////////////////////
 // MISC CONFIGURATION
 /////////////////////////////////////////////////////////////
-void TorqueAndPositionUDPSimulink::setDirectory(std::string outDirectory, std::string inDirectory)
+void UDP_Plugin::setDirectory(std::string outDirectory, std::string inDirectory)
 {
 	outDirectory_ = outDirectory;
 }
@@ -352,7 +352,7 @@ void TorqueAndPositionUDPSimulink::setDirectory(std::string outDirectory, std::s
 
 // Creating Plugin Instance
 extern "C" EmgAndAngleAndComsumerPlugin* create() {
-	return new TorqueAndPositionUDPSimulink;
+	return new UDP_Plugin;
 }
 
 // Destroying Plugin Instance
