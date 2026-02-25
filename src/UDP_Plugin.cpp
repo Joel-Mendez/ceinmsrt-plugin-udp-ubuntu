@@ -145,7 +145,7 @@ const double& UDP_Plugin::getTime()
 ////////////////////////////////////////////////////////
 void UDP_Plugin::positionFeed()
 {
-	std::this_thread::sleep_for(std::chrono::seconds(2));
+	// std::this_thread::sleep_for(std::chrono::seconds(2));
 	// Configure UDP Socket
 	struct sockaddr_in from;
 	socklen_t fromlen = sizeof(from);
@@ -196,7 +196,7 @@ void UDP_Plugin::positionFeed()
 
 void UDP_Plugin::torqueIDFeed()
 {
-	std::this_thread::sleep_for(std::chrono::seconds(2));
+	// std::this_thread::sleep_for(std::chrono::seconds(2));
 	// Configure UDP Socket
 	struct sockaddr_in from;
 	socklen_t fromlen = sizeof(from);
@@ -245,7 +245,7 @@ void UDP_Plugin::torqueIDFeed()
 
 void UDP_Plugin::emgFeed()
 {
-	std::this_thread::sleep_for(std::chrono::seconds(2));
+	// std::this_thread::sleep_for(std::chrono::seconds(2));
     struct sockaddr_in local;
     struct sockaddr_in from;
     socklen_t fromlen = sizeof(from);
