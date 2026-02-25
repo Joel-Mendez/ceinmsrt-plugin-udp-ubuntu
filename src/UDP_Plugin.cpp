@@ -41,12 +41,13 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	// Torque Output Sockets
 	torqueAddr_.sin_family = AF_INET;
 	torqueAddr_.sin_port = htons(port_+1);
-	torqueAddr_.sin_addr.s_addr = inet_addr(ip_.c_str());//INADDR_ANY;//
+	torqueAddr_.sin_addr.s_addr = inet_addr(ip_.c_str());
 	torqueSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 
 	// Start Receiver Threads
 	feederPositionThread = new std::thread(&UDP_Plugin::positionFeed, this);
 	feederTorqueIDThread = new std::thread(&UDP_Plugin::torqueIDFeed, this);
+	feederEMGThread = new std::thread(&UDP_Plugin::emgFeed, this);
 
 	// Pre-populate maps with zeros
 	for (const auto& name : dofName_)
@@ -56,6 +57,15 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	}
 	data_.resize(dofName_.size(), 0.0);
 	dataTorqueID_.resize(dofName_.size(), 0.0);
+
+	std::cout << "=== UDP Plugin Initialized ===" << std::endl;
+    std::cout << "  Remote IP:          " << ip_ << std::endl;
+    std::cout << "  Port (angles in):   " << port_ << std::endl;
+    std::cout << "  Port (torques out):  " << port_ + 1 << std::endl;
+    std::cout << "  Port (ID torques in): " << port_ + 2 << std::endl;
+    std::cout << "  Port (EMG in):       " << port_ + 3 << std::endl;
+    std::cout << "  DOFs:    " << dofName_.size() << std::endl;
+    std::cout << "  Muscles: " << muscleName_.size() << std::endl;
 }
 
 //===========================================================================
