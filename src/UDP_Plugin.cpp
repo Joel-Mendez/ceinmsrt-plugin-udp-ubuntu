@@ -165,9 +165,9 @@ void UDP_Plugin::positionFeed()
 	local.sin_port = htons(port_);
 	local.sin_addr.s_addr = INADDR_ANY;
 
-	std::cout << "IP position: " << ip_ << " port position: " << port_ << std::endl;
 	positionSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 	bind(positionSock_, (sockaddr*)&local, sizeof(local));
+	std::cout << "Torque ID: listening on port " << port_  << std::endl;
 
 	const int NBOFCHANNEL = dofName_.size(); 
 	double timeInitCpy; 
@@ -215,9 +215,9 @@ void UDP_Plugin::torqueIDFeed()
 	local.sin_port = htons(port_+2);
 	local.sin_addr.s_addr = INADDR_ANY;
 
-	std::cout << "IP Torque ID: " << ip_ << " port Torque ID: " << port_ + 2 << std::endl;
 	torqueIDSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 	bind(torqueIDSock_, (sockaddr*)&local, sizeof(local));
+	std::cout << "Torque ID: listening on port " << port_ + 2 << std::endl;
 	
 	const int NBOFCHANNEL = dofName_.size();
 	double timeInitCpy;
