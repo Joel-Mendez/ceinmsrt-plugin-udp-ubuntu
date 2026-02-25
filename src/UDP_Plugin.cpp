@@ -7,6 +7,7 @@ UDP_Plugin::UDP_Plugin() : record_(false), outDirectory_("output"), threadStop_(
 	positionSock_ = INVALID_SOCKET;
 	torqueIDSock_ = INVALID_SOCKET;
 	torqueSock_ = INVALID_SOCKET;
+	emgSock_ = INVALID_SOCKET;
 }
 
 // Destructor

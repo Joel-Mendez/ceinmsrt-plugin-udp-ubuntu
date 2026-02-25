@@ -113,7 +113,7 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		SOCKET positionSock_; // joint angles
 		SOCKET torqueIDSock_; // torque IDs
 		SOCKET torqueSock_; // torque output
-		SOCKET emgSock_;
+		SOCKET emgSock_; // emg signals
 		struct sockaddr_in torqueAddr_; // address for torque output
 };
 
