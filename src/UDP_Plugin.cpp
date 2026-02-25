@@ -15,6 +15,7 @@ UDP_Plugin::~UDP_Plugin()
 {
 	delete feederPositionThread;
 	delete feederTorqueIDThread;
+	delete feederEMGThread;
 	delete _xmlInterpreter;
 }
 
@@ -284,8 +285,16 @@ void UDP_Plugin::emgFeed()
 void UDP_Plugin::stop()
 {
 	threadStop_ = true;
+
+	// Close Sockets
+	closesocket(positionSock_);
+	closesocket(torqueIDSock_);
+	closesocket(emgSock_);
+	closesocket(torqueSock_);
+
 	feederPositionThread->join();
 	feederTorqueIDThread->join();
+	feederEMGThread->join();
 
 	// Stop Recording
 	if (record_)
@@ -293,10 +302,6 @@ void UDP_Plugin::stop()
 		logger_->stop();
 		delete logger_;
 	}
-
-	// Close Sockets
-	closesocket(torqueSock_);
-	closesocket(torqueIDSock_);
 }
 
 /////////////////////////////////////////////////////////////
