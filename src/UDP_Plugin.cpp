@@ -78,6 +78,11 @@ void UDP_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 	buffer.resize(sizeof(double) * dofTorque.size());
 	memcpy(buffer.data(), dofTorque.data(), sizeof(double) * dofTorque.size());
 	sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
+
+	std::cout<<"torque output:"; 
+	for (auto a: dofTorque)
+		std::cout << a << " ";
+	std::cout << std::endl;
 }
 
 // Unused
@@ -192,6 +197,11 @@ void UDP_Plugin::positionFeed()
 		data_ = tempData;
 		mtxData_.unlock();
 
+		// std::cout<<"angles:"; 
+		// for (auto a: tempData)
+		// 	std::cout << a << " ";
+		// std::cout << std::endl;
+
 		if (record_)
 		{
 			loggerMutex_.lock();
@@ -239,6 +249,11 @@ void UDP_Plugin::torqueIDFeed()
 		dataTorqueID_ = tempData;
 		mtxDataTorqueID_.unlock();
 
+		// std::cout<<"torque id:"; 
+		// for (auto a: tempData)
+		// 	std::cout << a << " ";
+		// std::cout << std::endl;
+
 		if (record_)
 		{
 			loggerMutex_.lock();
@@ -282,6 +297,11 @@ void UDP_Plugin::emgFeed()
         mtxDataEMG_.lock();
         dataEMG_ = tempData;
         mtxDataEMG_.unlock();
+
+		// std::cout<<"emg:"; 
+		// for (auto a: tempData)
+		// 	std::cout << a << " ";
+		// std::cout << std::endl;
     }
 
     closesocket(emgSock_);
