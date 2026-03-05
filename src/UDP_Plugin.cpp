@@ -8,6 +8,7 @@ UDP_Plugin::UDP_Plugin() : record_(false), outDirectory_("output"), threadStop_(
 	torqueIDSock_ = INVALID_SOCKET;
 	torqueSock_ = INVALID_SOCKET;
 	emgSock_ = INVALID_SOCKET;
+	mepSock_ = INVALID_SOCKET;
 }
 
 // Destructor
@@ -16,6 +17,7 @@ UDP_Plugin::~UDP_Plugin()
 	delete feederPositionThread;
 	delete feederTorqueIDThread;
 	delete feederEMGThread;
+	delete feederMEPThread;
 	delete _xmlInterpreter;
 }
 
@@ -49,6 +51,7 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	feederPositionThread = new std::thread(&UDP_Plugin::positionFeed, this);
 	feederTorqueIDThread = new std::thread(&UDP_Plugin::torqueIDFeed, this);
 	feederEMGThread = new std::thread(&UDP_Plugin::emgFeed, this);
+	feederMEPThread = new std::thread(&UDP_Plugin::mepFeed, this);
 
 	// Pre-populate maps with zeros
 	for (const auto& name : dofName_)
@@ -65,8 +68,11 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
     std::cout << "  Port (torques out):  " << port_ + 1 << std::endl;
     std::cout << "  Port (ID torques in): " << port_ + 2 << std::endl;
     std::cout << "  Port (EMG in):       " << port_ + 3 << std::endl;
+	std::cout << "  Port (MEP parameters)" << port_ + 4 << std::endl;
     std::cout << "  DOFs:    " << dofName_.size() << std::endl;
     std::cout << "  Muscles: " << muscleName_.size() << std::endl;
+	
+	// std::cout << muscleName_<<std::endl;
 }
 
 //===========================================================================
@@ -79,10 +85,10 @@ void UDP_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 	memcpy(buffer.data(), dofTorque.data(), sizeof(double) * dofTorque.size());
 	sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
 
-	std::cout<<"torque output:"; 
-	for (auto a: dofTorque)
-		std::cout << a << " ";
-	std::cout << std::endl;
+	// std::cout<<"torque output:"; 
+	// for (auto a: dofTorque)
+	// 	std::cout << a << " ";
+	// std::cout << std::endl;
 }
 
 // Unused
@@ -146,6 +152,8 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapEMG()
 
     return dataEMGMap_;
 }
+
+// MEP Parameter Map
 
 // Time Stamp
 const double& UDP_Plugin::getTime()
@@ -298,13 +306,50 @@ void UDP_Plugin::emgFeed()
         dataEMG_ = tempData;
         mtxDataEMG_.unlock();
 
-		// std::cout<<"emg:"; 
-		// for (auto a: tempData)
-		// 	std::cout << a << " ";
-		// std::cout << std::endl;
+		std::cout<<"emg:"; 
+		for (auto a: tempData)
+			std::cout << a << " ";
+		std::cout << std::endl;
     }
 
     closesocket(emgSock_);
+}
+
+void UDP_Plugin::mepFeed()
+{
+	// std::this_thread::sleep_for(std::chrono::seconds(2));
+    struct sockaddr_in local;
+    struct sockaddr_in from;
+    socklen_t fromlen = sizeof(from);
+
+    local.sin_family = AF_INET;
+    local.sin_port = htons(port_ + 4);
+    local.sin_addr.s_addr = INADDR_ANY;
+
+    std::cout << "MEP Parameters: listening on port " << port_ + 4 << std::endl;
+
+    mepSock_ = socket(AF_INET, SOCK_DGRAM, 0);
+    bind(mepSock_, (sockaddr*)&local, sizeof(local));
+
+    while (!threadStop_)
+    {
+        std::vector<char> dataChar;
+        std::vector<double> tempData;
+        tempData.resize(3); // 3 for the three input parameters (walking vel, terrain tilt, gait phase)
+        dataChar.resize(sizeof(double) * tempData.size());
+
+        recvfrom(mepSock_, dataChar.data(), 3 * sizeof(double), 0, (sockaddr*)&from, &fromlen);
+        memcpy(tempData.data(), dataChar.data(), 3 * sizeof(double));
+
+        mtxDataMEP_.lock();
+        dataMEP_ = tempData;
+        mtxDataMEP_.unlock();
+
+		std::cout<<"MEP Inputs - Walking Velocity: "<<tempData[0]<<"Terrain Tilt: "<<tempData[1]<<"Gait Phase: "<<tempData[2]<<std::endl;
+		std::cout << std::endl;
+    }
+
+    closesocket(mepSock_);
 }
 
 ////////////////////////////////////////////////////////
@@ -319,10 +364,12 @@ void UDP_Plugin::stop()
 	closesocket(torqueIDSock_);
 	closesocket(emgSock_);
 	closesocket(torqueSock_);
+	closesocket(mepSock_);
 
 	feederPositionThread->join();
 	feederTorqueIDThread->join();
 	feederEMGThread->join();
+	feederMEPThread->join();
 
 	// Stop Recording
 	if (record_)

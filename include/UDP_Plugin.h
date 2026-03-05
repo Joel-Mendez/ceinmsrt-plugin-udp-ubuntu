@@ -69,9 +69,11 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		void positionFeed(); // listening for joint angles
 		void torqueIDFeed(); // listening for torque ID
 		void emgFeed();		 // listening for emg signals
+		void mepFeed(); 
 		std::thread* feederPositionThread; 
 		std::thread* feederTorqueIDThread; 
 		std::thread* feederEMGThread;
+		std::thread* feederMEPThread;
 		bool threadStop_; 
 
 		// Received Data  
@@ -79,10 +81,12 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		std::vector< double> data_;			// joint angles
 		std::vector< double> dataTorqueID_;	// inverse dynamics
 		std::vector< double> dataEMG_;		// emg signals
+		std::vector<double> dataMEP_; // MEP inputs
 		// 	Maps 
 		std::map<std::string, double> dataAngle_; 	// map to DOF
 		std::map<std::string, double> dataTorque_;	// map to DOF
 		std::map<std::string, double> dataEMGMap_;	// map to muscle name
+		std::map<std::string, double> dataMEPMap_; // necessary? 
 		
 		double timeStamp_;
 		double timeNow_;
@@ -94,6 +98,7 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		std::mutex loggerMutex_;
 		std::mutex mtxDataTorqueID_;
 		std::mutex mtxDataEMG_;
+		std::mutex mtxDataMEP_; 
 		
 		// Configuration 
 		XMLInterpreter* _xmlInterpreter;
@@ -112,6 +117,7 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		SOCKET torqueIDSock_; // torque IDs
 		SOCKET torqueSock_; // torque output
 		SOCKET emgSock_; // emg signals
+		SOCKET mepSock_; // MEP inputs 
 		struct sockaddr_in torqueAddr_; // address for torque output
 };
 
