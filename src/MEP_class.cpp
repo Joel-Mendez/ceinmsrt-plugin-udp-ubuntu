@@ -136,6 +136,29 @@ void MEP_class::importBaseline() //carica weightings_baseline
     }
 }
 
+int MEP_class::rad2idx(double gaitPhaseRad)
+{
+    const double PI = 3.14159265358979323846;
+    // 1) map [-PI, +PI] -> [0, 1]
+    double phase01 = (gaitPhaseRad + PI) / (2.0 * PI);
+    // 2) clamp 
+    if (phase01 < 0.0) phase01 = 0.0;
+    if (phase01 > 1.0) phase01 = 1.0;
+    // 3) map [0,1] -> [0..199] with rounding
+    int idx = (int)(phase01 * 199.0 + 0.5);
+    if (idx < 0) idx = 0;
+    if (idx > 199) idx = 199;
+    return idx;
+}
+
+// void MEP_class::getMEP_all(int gaitCycle, double out15[15])
+// {
+//     if (gaitCycle < 0) gaitCycle = 0;
+//     if (gaitCycle > 199) gaitCycle = 199;
+//     for (int m = 0; m < 15; ++m)
+//         out15[m] = MEP_class::mep[gaitCycle][m];
+// }
+
 void MEP_class::calcWeightings(int elevation, int speed) //calcolo della matrice finale weightings [4][15] 
 {
 	double elevation_temp = 0.0; //valore della parabola in fz di elevation

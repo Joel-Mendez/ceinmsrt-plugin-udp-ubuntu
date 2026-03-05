@@ -1,13 +1,9 @@
-
 #ifndef MEP_CLASS
 #define MEP_CLASS
-
-
 
 class MEP_class
 {
 	 public:
-	//private:
 		double regression_coef[15][24];
 		double weightings_baseline[4][15];
 		
@@ -15,8 +11,6 @@ class MEP_class
 		void importRegression_coef();
 		void importXP();
 		void importBaseline();
-		
-	//public: 
 
 		double gaussXP[200][4];
 		double weightings[4][15];
@@ -24,6 +18,12 @@ class MEP_class
 		
 		MEP_class();
 		
+		/* Gait Phase Mapping (Rad to idx) */ 
+		// Map wrapped gait phase in radians [-pi, +pi] to table index [0..199]
+		static int rad2idx(double gaitPhaseRad);
+		// Get all 15 muscle values at a given gait index
+		// void getMEP_all(int gaitCycle, double out15[15]);
+
 		/* calculates the model data for all walking cycle */
 		void calcWeightings(int elevation, int speed);
 		void calcMEP(int elevation, int speed);
