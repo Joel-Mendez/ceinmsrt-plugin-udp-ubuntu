@@ -276,21 +276,15 @@ void MEP_class::calcMEP(int elevation, int speed) //genera le curve per tutti i 
 	}		
 }
 
-// void MEP_class::calcMEP_RT(int elevation, int speed, int gp_int, [list of muslces as strings]) //genera le curve per tutti i muscoli 
+// void MEP_class::calcMEP_RT(int elevation, int speed, int gaitIdx) // input muscle index
 // {
 // 	MEP_class::calcWeightings(elevation, speed);
-
-//     // for (int musc=0;musc<15; musc++) // make variable dependent of input
-//     // for mucle in list of muscles: /// pseudo code
-    
-//     for muscle_index in [4,11,12]:/// match c++ syntax
-//         muscle index = getMuscleINdex(muscle) // pseudo code
-
+//     for (int musc=0;musc<15; musc++) /// change to iterated through input 
 //     {
-//         MEP_class::mep[gp_int][muscle_index] = 0; 
-//         for (int comp=0;comp<4;comp++) // iterating through the primitives
+//         MEP_class::mep[gaitIdx][musc] = 0; 
+//         for (int comp=0;comp<4;comp++) // iterating through primitives
 //         {
-//             MEP_class::mep[gp_int][muscle_index] += MEP_class::gaussXP[gp_int][comp]*MEP_class::weightings[comp][muscle_index];
+//             MEP_class::mep[gaitIdx][musc] += MEP_class::gaussXP[gaitIdx][comp]*MEP_class::weightings[comp][musc];
 //         }
 //     }	
 // }
@@ -301,6 +295,13 @@ int indexMuscle(string muscle)
 		return 1;
 	else
 		return 0;	
+}
+
+std::string MEP_class::getMEPName(const std::string& ceinmsName)
+{
+    if (ceinmsName == "rect_fem_r") return "RFem";
+    if (ceinmsName == "bifemlh_r") return "BFem";
+    if (ceinmsName == "semimem_r") return "Semi";
 }
 
 int MEP_class::getMuscle_Index(string muscle) //

@@ -24,9 +24,13 @@ class MEP_class
 		// Get all 15 muscle values at a given gait index
 		// void getMEP_all(int gaitCycle, double out15[15]);
 
+		/* For interfacing with CEINMS-RT*/
+		static std::string getMEPName(const std::string& ceinmsName);
+
 		/* calculates the model data for all walking cycle */
 		void calcWeightings(int elevation, int speed);
 		void calcMEP(int elevation, int speed);
+		void calcMEP_RT(int elevation, int speed); 
 		
         int getMuscle_Index(std::string muscle);
 		double getMEP(int gaitCycle, std::string muscle);

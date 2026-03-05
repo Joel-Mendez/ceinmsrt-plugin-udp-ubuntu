@@ -349,6 +349,10 @@ void UDP_Plugin::mepFeed()
         mtxDataMEP_.unlock();
 
 		std::cout<<"MEP Inputs - Walking Velocity: "<<tempData[0]<<"Terrain Tilt: "<<tempData[1]<<"Gait Phase: "<<tempData[2]<<std::endl;
+		std::cout<<"Gait Phase Index: "<< mepModel.rad2idx(tempData[2]) <<std::endl;
+		std::cout<<"Muscles: "; 
+		std::cout << std::endl;
+		// std::cout<<"Cal MEP: "<< mepModel.calcMEP_RT(tempData[1],tempData[0],mepModel.rad2idx(tempData[2]))<<std::endl;
 		std::cout << std::endl;
     }
 
