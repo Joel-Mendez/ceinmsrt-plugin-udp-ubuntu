@@ -6,6 +6,7 @@ if(UNIX)
 	ADD_LIBRARY(${PLUGIN_NAME} 
 		SHARED 
 		UDP_Plugin.cpp
+		MEP_class.cpp
 	)
 
 	# Add Dependencies 

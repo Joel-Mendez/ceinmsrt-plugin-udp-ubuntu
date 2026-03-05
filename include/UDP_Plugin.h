@@ -33,6 +33,9 @@ inline int closesocket(SOCKET s) { return ::close(s); }
 #include "XMLInterpreter.h"
 #include <getTime.h>
 
+// FOR MEP 
+#include "MEP_class.h"
+
 // CLASS DEFINITION FOR PLUGIN ///////////////////////
 class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 	public:
@@ -65,6 +68,9 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 		void setRecord(bool record){record_ = record;}
 
 	protected:
+		// MEP 
+		MEP_class mepModel;
+
 		// UDP Receiver Threads
 		void positionFeed(); // listening for joint angles
 		void torqueIDFeed(); // listening for torque ID

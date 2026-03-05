@@ -62,6 +62,9 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	data_.resize(dofName_.size(), 0.0);
 	dataTorqueID_.resize(dofName_.size(), 0.0);
 
+	// MEP Class
+	MEP_class mepModel;
+
 	std::cout << "=== UDP Plugin Initialized ===" << std::endl;
     std::cout << "  Remote IP:          " << ip_ << std::endl;
     std::cout << "  Port (angles in):   " << port_ << std::endl;
