@@ -13,15 +13,10 @@ using namespace std;
 
 MEP_class::MEP_class()
 {
-    //importo tutto
 	setlocale(LC_NUMERIC, "C");
-    //carica tre file
 	MEP_class::importRegression_coef();
 	MEP_class::importXP();
 	MEP_class::importBaseline();
-
-    cout<<"created mep class"<<endl;
-		
 }
 	
 void MEP_class::importXP() //carica gaussXP
@@ -29,7 +24,6 @@ void MEP_class::importXP() //carica gaussXP
     try
     {
         ifstream data("dat/gaussXP.txt");
-        //data.exceptions(ifstream::failbit | ifstream::badbit);
         int i = 0; // contatore per le righe
         int j = 0; // contatore per le colonne
         string line;
@@ -177,7 +171,7 @@ void MEP_class::calcWeightings(int elevation, int speed) //calcolo della matrice
 			/* get the correction value at baseline: elevation =0, speed = 3*/
             //calcolo dei termini per una condizione baseline fissa: elevation 0 e speed 3
 
-			cout << "-------------------" << musc << comp << endl;
+			// cout << "Calculating Weights - Muscle: " << musc <<" Comp: "<< comp << endl;
 			constant = MEP_class::regression_coef[musc-1][MEP_class::w_pointer("elevation", comp, 1)];
 			elevation_temp = constant*(0.0*0.0);
 			constant = MEP_class::regression_coef[musc-1][MEP_class::w_pointer("elevation", comp, 2)];
@@ -276,18 +270,23 @@ void MEP_class::calcMEP(int elevation, int speed) //genera le curve per tutti i 
 	}		
 }
 
-// void MEP_class::calcMEP_RT(int elevation, int speed, int gaitIdx) // input muscle index
-// {
-// 	MEP_class::calcWeightings(elevation, speed);
-//     for (int musc=0;musc<15; musc++) /// change to iterated through input 
-//     {
-//         MEP_class::mep[gaitIdx][musc] = 0; 
-//         for (int comp=0;comp<4;comp++) // iterating through primitives
-//         {
-//             MEP_class::mep[gaitIdx][musc] += MEP_class::gaussXP[gaitIdx][comp]*MEP_class::weightings[comp][musc];
-//         }
-//     }	
-// }
+void MEP_class::calcMEP_RT(int elevation, int speed, int gaitIdx, const std::vector<std::string>& ceinmsNames) // input muscle index
+{
+	MEP_class::calcWeightings(elevation, speed);
+    // for (int musc=0;musc<15; musc++) /// change to iterated through input 
+    for (auto& name : ceinmsNames) 
+    {   
+        int muscIdx = 0;
+        // std::cout<<"Name: "<<name<<std::endl;
+        muscIdx = getMuscle_Index(getMEPName(name));
+        // std::cout<<"Index: "<<muscIdx<<std::endl;
+        MEP_class::mep[gaitIdx][muscIdx] = 0; 
+        for (int comp=0;comp<4;comp++) // iterating through primitives
+        {
+            MEP_class::mep[gaitIdx][muscIdx] += MEP_class::gaussXP[gaitIdx][comp]*MEP_class::weightings[comp][muscIdx];
+        }
+    }	
+}
 
 int indexMuscle(string muscle)
 {

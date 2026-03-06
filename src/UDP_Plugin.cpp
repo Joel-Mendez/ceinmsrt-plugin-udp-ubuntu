@@ -74,8 +74,7 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	std::cout << "  Port (MEP parameters)" << port_ + 4 << std::endl;
     std::cout << "  DOFs:    " << dofName_.size() << std::endl;
     std::cout << "  Muscles: " << muscleName_.size() << std::endl;
-	
-	// std::cout << muscleName_<<std::endl;
+
 }
 
 //===========================================================================
@@ -145,9 +144,13 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapEMG()
     }
 
     std::vector<double> dataSafe;
-    mtxDataEMG_.lock();
-    dataSafe = dataEMG_;
-    mtxDataEMG_.unlock();
+    // mtxDataEMG_.lock();
+	// dataSafe = dataEMG_;
+    // mtxDataEMG_.unlock();
+
+	mtxDataMEP_.lock();
+	dataSafe = dataMEP_;
+	mtxDataMEP_.unlock();
 
     if (dataSafe.size() != 0)
         for (size_t i = 0; i < muscleName_.size() && i < dataSafe.size(); i++)
@@ -309,10 +312,10 @@ void UDP_Plugin::emgFeed()
         dataEMG_ = tempData;
         mtxDataEMG_.unlock();
 
-		std::cout<<"emg:"; 
-		for (auto a: tempData)
-			std::cout << a << " ";
-		std::cout << std::endl;
+		// std::cout<<"emg:"; 
+		// for (auto a: tempData)
+		// 	std::cout << a << " ";
+		// std::cout << std::endl;
     }
 
     closesocket(emgSock_);
@@ -334,6 +337,10 @@ void UDP_Plugin::mepFeed()
     mepSock_ = socket(AF_INET, SOCK_DGRAM, 0);
     bind(mepSock_, (sockaddr*)&local, sizeof(local));
 
+	int walking_velocity = 0; 
+	int tilt_angle = 0; 
+	int gait_phase_index = 0; 
+
     while (!threadStop_)
     {
         std::vector<char> dataChar;
@@ -346,16 +353,15 @@ void UDP_Plugin::mepFeed()
 
         mtxDataMEP_.lock();
         dataMEP_ = tempData;
-        mtxDataMEP_.unlock();
-
-		std::cout<<"MEP Inputs - Walking Velocity: "<<tempData[0]<<"Terrain Tilt: "<<tempData[1]<<"Gait Phase: "<<tempData[2]<<std::endl;
-		std::cout<<"Gait Phase Index: "<< mepModel.rad2idx(tempData[2]) <<std::endl;
-		std::cout<<"Muscles: "; 
-		std::cout << std::endl;
-		// std::cout<<"Cal MEP: "<< mepModel.calcMEP_RT(tempData[1],tempData[0],mepModel.rad2idx(tempData[2]))<<std::endl;
-		std::cout << std::endl;
+		walking_velocity = tempData[0];
+		tilt_angle = tempData[1];
+		gait_phase_index = mepModel.rad2idx(tempData[2]);
+		mepModel.calcMEP_RT(tilt_angle,walking_velocity,gait_phase_index,muscleName_);
+		dataMEP_[0] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[0]));
+		dataMEP_[1] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[1]));
+		dataMEP_[2] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[2]));
+		mtxDataMEP_.unlock();
     }
-
     closesocket(mepSock_);
 }
 

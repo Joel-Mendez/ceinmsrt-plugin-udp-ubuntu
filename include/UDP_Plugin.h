@@ -84,9 +84,9 @@ class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
 
 		// Received Data  
 		//	Raw Data
-		std::vector< double> data_;			// joint angles
-		std::vector< double> dataTorqueID_;	// inverse dynamics
-		std::vector< double> dataEMG_;		// emg signals
+		std::vector<double> data_;			// joint angles
+		std::vector<double> dataTorqueID_;	// inverse dynamics
+		std::vector<double> dataEMG_;		// emg signals
 		std::vector<double> dataMEP_; // MEP inputs
 		// 	Maps 
 		std::map<std::string, double> dataAngle_; 	// map to DOF
