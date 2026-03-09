@@ -29,7 +29,6 @@ class MEP_class
 		/* For interfacing with CEINMS-RT*/
 		static std::string getMEPName(const std::string& ceinmsName);
 		static std::vector<int> mepMuscleIdx; 
-		// void buildMuscleIndex(const std::vector<std::string>& ceinmsNames);
 
 		/* calculates the model data for all walking cycle */
 		void calcWeightings(int elevation, int speed);

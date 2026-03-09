@@ -82,15 +82,25 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 //===========================================================================
 void UDP_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
-	std::vector<char> buffer;
-	buffer.resize(sizeof(double) * dofTorque.size());
-	memcpy(buffer.data(), dofTorque.data(), sizeof(double) * dofTorque.size());
-	sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
+	// std::vector<char> buffer;
+	// buffer.resize(sizeof(double) * dofTorque.size());
+	// memcpy(buffer.data(), dofTorque.data(), sizeof(double) * dofTorque.size());
+	// sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
 
 	// std::cout<<"torque output:"; 
 	// for (auto a: dofTorque)
 	// 	std::cout << a << " ";
 	// std::cout << std::endl;
+
+	std::vector<char> buffer;
+	buffer.resize(sizeof(double) * data_.size());
+	memcpy(buffer.data(), data_.data(), sizeof(double) * data_.size());
+	sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
+
+	std::cout<<"torque output:"; 
+	for (auto a: data_)
+		std::cout << a << " ";
+	std::cout << std::endl;
 }
 
 // Unused
@@ -144,13 +154,13 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapEMG()
     }
 
     std::vector<double> dataSafe;
-    // mtxDataEMG_.lock();
-	// dataSafe = dataEMG_;
-    // mtxDataEMG_.unlock();
+    mtxDataEMG_.lock();
+	dataSafe = dataEMG_;
+    mtxDataEMG_.unlock();
 
-	mtxDataMEP_.lock();
-	dataSafe = dataMEP_;
-	mtxDataMEP_.unlock();
+	// mtxDataMEP_.lock();
+	// dataSafe = dataMEP_;
+	// mtxDataMEP_.unlock();
 
     if (dataSafe.size() != 0)
         for (size_t i = 0; i < muscleName_.size() && i < dataSafe.size(); i++)
@@ -356,10 +366,10 @@ void UDP_Plugin::mepFeed()
 		walking_velocity = tempData[0];
 		tilt_angle = tempData[1];
 		gait_phase_index = mepModel.rad2idx(tempData[2]);
-		mepModel.calcMEP_RT(tilt_angle,walking_velocity,gait_phase_index,muscleName_);
-		dataMEP_[0] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[0]));
-		dataMEP_[1] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[1]));
-		dataMEP_[2] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[2]));
+		// mepModel.calcMEP_RT(tilt_angle,walking_velocity,gait_phase_index,muscleName_);
+		// dataMEP_[0] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[0]));
+		// dataMEP_[1] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[1]));
+		// dataMEP_[2] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[2]));
 		mtxDataMEP_.unlock();
     }
     closesocket(mepSock_);
