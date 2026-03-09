@@ -1,7 +1,7 @@
-#include "UDP_Plugin.h"
+#include "Exo_Plugin.h"
 
 // Constructor
-UDP_Plugin::UDP_Plugin() : record_(false), outDirectory_("output"), threadStop_(false), newData_(false)
+Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false), newData_(false)
 {
 	// Init sockets to invalid (helps stop() on Linux/Windows)
 	positionSock_ = INVALID_SOCKET;
@@ -12,7 +12,7 @@ UDP_Plugin::UDP_Plugin() : record_(false), outDirectory_("output"), threadStop_(
 }
 
 // Destructor
-UDP_Plugin::~UDP_Plugin()
+Exo_Plugin::~Exo_Plugin()
 {
 	delete feederPositionThread;
 	delete feederTorqueIDThread;
@@ -24,7 +24,7 @@ UDP_Plugin::~UDP_Plugin()
 //===========================================================================
 // INITIALIZATION
 //===========================================================================
-void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
+void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 {
 	// Parse XML to get IP and Port
 	ExecutionXmlReader xml(executionName);
@@ -48,10 +48,10 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	torqueSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 
 	// Start Receiver Threads
-	feederPositionThread = new std::thread(&UDP_Plugin::positionFeed, this);
-	feederTorqueIDThread = new std::thread(&UDP_Plugin::torqueIDFeed, this);
-	feederEMGThread = new std::thread(&UDP_Plugin::emgFeed, this);
-	feederMEPThread = new std::thread(&UDP_Plugin::mepFeed, this);
+	feederPositionThread = new std::thread(&Exo_Plugin::positionFeed, this);
+	feederTorqueIDThread = new std::thread(&Exo_Plugin::torqueIDFeed, this);
+	feederEMGThread = new std::thread(&Exo_Plugin::emgFeed, this);
+	feederMEPThread = new std::thread(&Exo_Plugin::mepFeed, this);
 
 	// Pre-populate maps with zeros
 	for (const auto& name : dofName_)
@@ -65,22 +65,22 @@ void UDP_Plugin::init(std::string& xmlName, std::string& executionName)
 	// MEP Class
 	MEP_class mepModel;
 
-	std::cout << "=== UDP Plugin Initialized ===" << std::endl;
-    std::cout << "  Remote IP:          " << ip_ << std::endl;
-    std::cout << "  Port (angles in):   " << port_ << std::endl;
-    std::cout << "  Port (torques out):  " << port_ + 1 << std::endl;
-    std::cout << "  Port (ID torques in): " << port_ + 2 << std::endl;
-    std::cout << "  Port (EMG in):       " << port_ + 3 << std::endl;
-	std::cout << "  Port (MEP parameters)" << port_ + 4 << std::endl;
-    std::cout << "  DOFs:    " << dofName_.size() << std::endl;
-    std::cout << "  Muscles: " << muscleName_.size() << std::endl;
+	// std::cout << "=== Exo Plugin Initialized ===" << std::endl;
+    // std::cout << "  Remote IP:          " << ip_ << std::endl;
+    // std::cout << "  Port (angles in):   " << port_ << std::endl;
+    // std::cout << "  Port (torques out):  " << port_ + 1 << std::endl;
+    // std::cout << "  Port (ID torques in): " << port_ + 2 << std::endl;
+    // std::cout << "  Port (EMG in):       " << port_ + 3 << std::endl;
+	// std::cout << "  Port (MEP parameters)" << port_ + 4 << std::endl;
+    // std::cout << "  DOFs:    " << dofName_.size() << std::endl;
+    // std::cout << "  Muscles: " << muscleName_.size() << std::endl;
 
 }
 
 //===========================================================================
 // DATA OUTPUT
 //===========================================================================
-void UDP_Plugin::setDofTorque(const std::vector<double>& dofTorque)
+void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
 	// std::vector<char> buffer;
 	// buffer.resize(sizeof(double) * dofTorque.size());
@@ -97,23 +97,23 @@ void UDP_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 	memcpy(buffer.data(), data_.data(), sizeof(double) * data_.size());
 	sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
 
-	std::cout<<"torque output:"; 
-	for (auto a: data_)
-		std::cout << a << " ";
-	std::cout << std::endl;
+	// std::cout<<"torque output:"; 
+	// for (auto a: data_)
+	// 	std::cout << a << " ";
+	// std::cout << std::endl;
 }
 
 // Unused
-void UDP_Plugin::setMuscleForce(const std::vector<double>& muscleForce){}
-void UDP_Plugin::setMuscleFiberLength(const std::vector<double>& muscleFiberLength){}
-void UDP_Plugin::setMuscleFiberVelocity(const std::vector<double>& muscleFiberVelocity){}
+void Exo_Plugin::setMuscleForce(const std::vector<double>& muscleForce){}
+void Exo_Plugin::setMuscleFiberLength(const std::vector<double>& muscleFiberLength){}
+void Exo_Plugin::setMuscleFiberVelocity(const std::vector<double>& muscleFiberVelocity){}
 
 //===========================================================================
 // DATA INPUT
 //===========================================================================
 
 // Joint Angle Map 
-const std::map<std::string, double>& UDP_Plugin::GetDataMapAngle()
+const std::map<std::string, double>& Exo_Plugin::GetDataMapAngle()
 {
 	// Retrieving copy of raw data
 	std::vector<double> dataSafe;
@@ -130,7 +130,7 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapAngle()
 }
 
 // Torque ID Map
-const std::map<std::string, double>& UDP_Plugin::GetDataMapTorque()
+const std::map<std::string, double>& Exo_Plugin::GetDataMapTorque()
 {
 	std::vector<double> dataSafe;
 	mtxDataTorqueID_.lock();
@@ -145,7 +145,7 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapTorque()
 }
 
 // EMG Map
-const std::map<std::string, double>& UDP_Plugin::GetDataMapEMG()
+const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
 {
     if (dataEMGMap_.empty() && !muscleName_.empty())
     {
@@ -172,7 +172,7 @@ const std::map<std::string, double>& UDP_Plugin::GetDataMapEMG()
 // MEP Parameter Map
 
 // Time Stamp
-const double& UDP_Plugin::getTime()
+const double& Exo_Plugin::getTime()
 {
 	mtxTime_.lock();
 	timeNow_ = timeStamp_;
@@ -183,7 +183,7 @@ const double& UDP_Plugin::getTime()
 ////////////////////////////////////////////////////////
 // RECEIVER THREADS
 ////////////////////////////////////////////////////////
-void UDP_Plugin::positionFeed()
+void Exo_Plugin::positionFeed()
 {
 	// Configure UDP Socket
 	struct sockaddr_in from;
@@ -238,7 +238,7 @@ void UDP_Plugin::positionFeed()
 	closesocket(positionSock_);
 }
 
-void UDP_Plugin::torqueIDFeed()
+void Exo_Plugin::torqueIDFeed()
 {
 	// Configure UDP Socket
 	struct sockaddr_in from;
@@ -290,7 +290,7 @@ void UDP_Plugin::torqueIDFeed()
 	closesocket(torqueIDSock_);
 }
 
-void UDP_Plugin::emgFeed()
+void Exo_Plugin::emgFeed()
 {
 	// std::this_thread::sleep_for(std::chrono::seconds(2));
     struct sockaddr_in local;
@@ -331,7 +331,7 @@ void UDP_Plugin::emgFeed()
     closesocket(emgSock_);
 }
 
-void UDP_Plugin::mepFeed()
+void Exo_Plugin::mepFeed()
 {
 	// std::this_thread::sleep_for(std::chrono::seconds(2));
     struct sockaddr_in local;
@@ -378,7 +378,7 @@ void UDP_Plugin::mepFeed()
 ////////////////////////////////////////////////////////
 // SHUTDOWN
 ////////////////////////////////////////////////////////
-void UDP_Plugin::stop()
+void Exo_Plugin::stop()
 {
 	threadStop_ = true;
 
@@ -405,7 +405,7 @@ void UDP_Plugin::stop()
 /////////////////////////////////////////////////////////////
 // MISC CONFIGURATION
 /////////////////////////////////////////////////////////////
-void UDP_Plugin::setDirectory(std::string outDirectory, std::string inDirectory)
+void Exo_Plugin::setDirectory(std::string outDirectory, std::string inDirectory)
 {
 	outDirectory_ = outDirectory;
 }
@@ -416,7 +416,7 @@ void UDP_Plugin::setDirectory(std::string outDirectory, std::string inDirectory)
 
 // Creating Plugin Instance
 extern "C" EmgAndAngleAndComsumerPlugin* create() {
-	return new UDP_Plugin;
+	return new Exo_Plugin;
 }
 
 // Destroying Plugin Instance

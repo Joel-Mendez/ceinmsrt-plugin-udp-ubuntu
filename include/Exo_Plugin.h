@@ -1,5 +1,5 @@
-#ifndef UDP_PLUGIN_H
-#define UDP_PLUGIN_H
+#ifndef EXO_PLUGIN_H
+#define EXO_PLUGIN_H
 
 // STANDARD LIBRARIES ////////////////////////////////
 #include <string>
@@ -37,11 +37,11 @@ inline int closesocket(SOCKET s) { return ::close(s); }
 #include "MEP_class.h"
 
 // CLASS DEFINITION FOR PLUGIN ///////////////////////
-class  UDP_Plugin : public EmgAndAngleAndComsumerPlugin {
+class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 	public:
 		// Plugin Lifecycle
-		UDP_Plugin(); // Constructor
-		~UDP_Plugin(); // Destructor
+		Exo_Plugin(); // Constructor
+		~Exo_Plugin(); // Destructor
 		void init(std::string& xmlName, std::string& executionName); // Initialize from XML File 
 		void stop(); // Joins threads, closes socket
 

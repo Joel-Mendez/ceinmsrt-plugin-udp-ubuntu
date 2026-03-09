@@ -1,4 +1,4 @@
 CMAKE_MINIMUM_REQUIRED (VERSION 3.10) 
-PROJECT(UDP_Plugin)
+PROJECT(Exo_Plugin)
 
 add_subdirectory(src)
