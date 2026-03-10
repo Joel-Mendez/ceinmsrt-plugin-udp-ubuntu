@@ -4,7 +4,7 @@
 Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false), newData_(false)
 {
 	// Init sockets to invalid (helps stop() on Linux/Windows)
-	positionSock_ = INVALID_SOCKET;
+	// positionSock_ = INVALID_SOCKET;
 	torqueSock_ = INVALID_SOCKET;
 }
 
@@ -155,19 +155,6 @@ const double& Exo_Plugin::getTime()
 ////////////////////////////////////////////////////////
 void Exo_Plugin::positionFeed()
 {
-	// Configure UDP Socket
-	struct sockaddr_in from;
-	socklen_t fromlen = sizeof(from);
-
-	struct sockaddr_in local;
-	local.sin_family = AF_INET;
-	local.sin_port = htons(port_);
-	local.sin_addr.s_addr = INADDR_ANY;
-
-	positionSock_ = socket(AF_INET, SOCK_DGRAM, 0);
-	bind(positionSock_, (sockaddr*)&local, sizeof(local));
-
-	const int NBOFCHANNEL = dofName_.size(); 
 	double timeInitCpy; 
 
 	// Serial Communcation 
@@ -217,9 +204,6 @@ void Exo_Plugin::positionFeed()
 		data_ = {serial_data.angle};
 		mtxData_.unlock();
 	}
-
-	// Cleanup
-	closesocket(positionSock_);
 }
 
 ////////////////////////////////////////////////////////
@@ -230,7 +214,6 @@ void Exo_Plugin::stop()
 	threadStop_ = true;
 
 	// Close Sockets
-	closesocket(positionSock_);
 	closesocket(torqueSock_);
 
 	// Close Serial Port
@@ -249,21 +232,14 @@ void Exo_Plugin::stop()
 /////////////////////////////////////////////////////////////
 // MISC CONFIGURATION
 /////////////////////////////////////////////////////////////
-void Exo_Plugin::setDirectory(std::string outDirectory, std::string inDirectory)
-{
-	outDirectory_ = outDirectory;
-}
+void Exo_Plugin::setDirectory(std::string outDirectory, std::string inDirectory){ outDirectory_ = outDirectory;}
 
 //////////////////////////////////////////////////////////////
 // PLUGIN FACTORY FUNCTIONS
 //////////////////////////////////////////////////////////////
 
 // Creating Plugin Instance
-extern "C" EmgAndAngleAndComsumerPlugin* create() {
-	return new Exo_Plugin;
-}
+extern "C" EmgAndAngleAndComsumerPlugin* create() { return new Exo_Plugin; }
 
 // Destroying Plugin Instance
-extern "C" void destroy(EmgAndAngleAndComsumerPlugin* p) {
-	delete p;
-}
+extern "C" void destroy(EmgAndAngleAndComsumerPlugin* p) { delete p; }
