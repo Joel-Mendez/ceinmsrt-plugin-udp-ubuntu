@@ -58,25 +58,25 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 //===========================================================================
 void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
-	// std::vector<char> buffer;
-	// buffer.resize(sizeof(double) * dofTorque.size());
-	// memcpy(buffer.data(), dofTorque.data(), sizeof(double) * dofTorque.size());
-	// sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
-
-	// std::cout<<"torque output:"; 
-	// for (auto a: dofTorque)
-	// 	std::cout << a << " ";
-	// std::cout << std::endl;
-
 	std::vector<char> buffer;
-	buffer.resize(sizeof(double) * data_.size());
-	memcpy(buffer.data(), data_.data(), sizeof(double) * data_.size());
+	buffer.resize(sizeof(double) * dofTorque.size());
+	memcpy(buffer.data(), dofTorque.data(), sizeof(double) * dofTorque.size());
 	sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
 
 	std::cout<<"torque output:"; 
-	for (auto a: data_)
+	for (auto a: dofTorque)
 		std::cout << a << " ";
 	std::cout << std::endl;
+
+	// std::vector<char> buffer;
+	// buffer.resize(sizeof(double) * data_.size());
+	// memcpy(buffer.data(), data_.data(), sizeof(double) * data_.size());
+	// sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
+
+	// std::cout<<"torque output:"; 
+	// for (auto a: data_)
+	// 	std::cout << a << " ";
+	// std::cout << std::endl;
 }
 
 // Unused
