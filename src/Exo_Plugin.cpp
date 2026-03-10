@@ -6,14 +6,12 @@ Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(
 	// Init sockets to invalid (helps stop() on Linux/Windows)
 	positionSock_ = INVALID_SOCKET;
 	torqueSock_ = INVALID_SOCKET;
-	mepSock_ = INVALID_SOCKET;
 }
 
 // Destructor
 Exo_Plugin::~Exo_Plugin()
 {
 	delete feederPositionThread;
-	delete feederMEPThread;
 	delete _xmlInterpreter;
 }
 
@@ -45,7 +43,6 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 
 	// Start Receiver Threads
 	feederPositionThread = new std::thread(&Exo_Plugin::positionFeed, this);
-	feederMEPThread = new std::thread(&Exo_Plugin::mepFeed, this);
 
 	// Pre-populate maps with zeros
 	for (const auto& name : dofName_)
@@ -54,9 +51,6 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 		dataTorque_[name] = 0.0;
 	}
 	data_.resize(dofName_.size(), 0.0);
-
-	// MEP Class
-	MEP_class mepModel;
 }
 
 //===========================================================================
@@ -140,10 +134,6 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
 	dataSafe = dataEMG_;
     mtxDataEMG_.unlock();
 
-	// mtxDataMEP_.lock();
-	// dataSafe = dataMEP_;
-	// mtxDataMEP_.unlock();
-
     if (dataSafe.size() != 0)
         for (size_t i = 0; i < muscleName_.size() && i < dataSafe.size(); i++)
             dataEMGMap_[muscleName_[i]] = dataSafe[i];
@@ -176,21 +166,47 @@ void Exo_Plugin::positionFeed()
 
 	positionSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 	bind(positionSock_, (sockaddr*)&local, sizeof(local));
-	std::cout << "Torque ID: listening on port " << port_  << std::endl;
 
 	const int NBOFCHANNEL = dofName_.size(); 
 	double timeInitCpy; 
 
+	// Serial Communcation 
+	//   Port
+	serial_port = "/dev/ttyACM0"; // arduino serial port 
+	fd = open(serial_port, O_RDWR); // open  port, read+write access
+
+	if (fd<0){
+		std::cerr << "Failed to open serial port\n";
+        std::cerr << std::strerror(errno) <<"\n";
+	}
+	//  Configuration 
+    memset(&tty, 0, sizeof tty); // clear 
+    tcgetattr(fd, &tty); // get current settings
+    cfsetispeed(&tty, B115200); //baud rate
+    cfsetospeed(&tty, B115200);
+    tty.c_cflag |= (CLOCAL | CREAD); 
+    tty.c_cflag &= ~CSIZE;
+    tty.c_cflag |= CS8; // set 8 data bits
+    tty.c_cflag &= ~PARENB;
+    tty.c_cflag &= ~CSTOPB;
+    tty.c_lflag = 0;
+    tty.c_iflag = 0;
+    tty.c_oflag = 0;
+    tcsetattr(fd, TCSANOW, &tty);
+	//  Init
+	MuxPacket   serial_data; 
+    uint8_t buffer[sizeof(MuxPacket)]; // size 16 bytes (4 floats)
+    std::cout<<"Size of MuxPacket: "<<sizeof(MuxPacket)<<" Bytes"<<std::endl;
+
 	// Main Loop
 	while (!threadStop_)
 	{
-		std::vector<char> dataChar;
-		std::vector<double> tempData;
-		tempData.resize(NBOFCHANNEL);
-		dataChar.resize(sizeof(double) * tempData.size());
+		int bytesRead = read(fd, &buffer, sizeof(MuxPacket));
 
-		recvfrom(positionSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&from, &fromlen);
-		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
+        if (bytesRead == sizeof(MuxPacket)){
+            std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
+            std::cout<<"Received: "<<serial_data.angle<<", "<<serial_data.speed<<", "<<serial_data.tilt<<", "<<serial_data.gp<<std::endl;
+        }
 
 		mtxTime_.lock();
 		timeStamp_ = rtb::getTime();
@@ -198,59 +214,12 @@ void Exo_Plugin::positionFeed()
 		mtxTime_.unlock();
 
 		mtxData_.lock();
-		data_ = tempData;
+		data_ = {serial_data.angle};
 		mtxData_.unlock();
-
-		if (record_)
-		{
-			loggerMutex_.lock();
-			logger_->log(Logger::IK, timeInitCpy, tempData);
-			loggerMutex_.unlock();
-		}
 	}
 
 	// Cleanup
 	closesocket(positionSock_);
-}
-
-void Exo_Plugin::mepFeed()
-{
-	// std::this_thread::sleep_for(std::chrono::seconds(2));
-    struct sockaddr_in local;
-    struct sockaddr_in from;
-    socklen_t fromlen = sizeof(from);
-
-    local.sin_family = AF_INET;
-    local.sin_port = htons(port_ + 4);
-    local.sin_addr.s_addr = INADDR_ANY;
-
-    std::cout << "MEP Parameters: listening on port " << port_ + 4 << std::endl;
-
-    mepSock_ = socket(AF_INET, SOCK_DGRAM, 0);
-    bind(mepSock_, (sockaddr*)&local, sizeof(local));
-
-	int walking_velocity = 0; 
-	int tilt_angle = 0; 
-	int gait_phase_index = 0; 
-
-    while (!threadStop_)
-    {
-        std::vector<char> dataChar;
-        std::vector<double> tempData;
-        tempData.resize(3); // 3 for the three input parameters (walking vel, terrain tilt, gait phase)
-        dataChar.resize(sizeof(double) * tempData.size());
-
-        recvfrom(mepSock_, dataChar.data(), 3 * sizeof(double), 0, (sockaddr*)&from, &fromlen);
-        memcpy(tempData.data(), dataChar.data(), 3 * sizeof(double));
-
-        mtxDataMEP_.lock();
-        dataMEP_ = tempData;
-		walking_velocity = tempData[0];
-		tilt_angle = tempData[1];
-		gait_phase_index = mepModel.rad2idx(tempData[2]);
-		mtxDataMEP_.unlock();
-    }
-    closesocket(mepSock_);
 }
 
 ////////////////////////////////////////////////////////
@@ -263,10 +232,11 @@ void Exo_Plugin::stop()
 	// Close Sockets
 	closesocket(positionSock_);
 	closesocket(torqueSock_);
-	closesocket(mepSock_);
+
+	// Close Serial Port
+	close(fd);
 
 	feederPositionThread->join();
-	feederMEPThread->join();
 
 	// Stop Recording
 	if (record_)

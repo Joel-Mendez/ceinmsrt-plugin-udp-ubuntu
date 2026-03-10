@@ -74,26 +74,28 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 
 	protected:
 		// MEP 
-		MEP_class mepModel;
+		// MEP_class mepModel;
 
 		// UDP Receiver Threads
 		void positionFeed(); // listening for joint angles
-		void mepFeed(); 
 		std::thread* feederPositionThread; 
-		std::thread* feederMEPThread;
 		bool threadStop_; 
+
+		// Serial Communication
+		struct MuxPacket {float angle, speed, tilt, gp;};
+		const char* serial_port; // Arduino serial port
+		int fd; // open port, read+write access
+		struct termios tty; 
 
 		// Received Data  
 		//	Raw Data
 		std::vector<double> data_;			// joint angles
 		std::vector<double> dataTorqueID_ = {0};	// set manually for hip only model...inverse dynamics
 		std::vector<double> dataEMG_ {.0107799, .0241375, .0112553};		// emg signals
-		std::vector<double> dataMEP_; // MEP inputs
 		// 	Maps 
 		std::map<std::string, double> dataAngle_; 	// map to DOF
 		std::map<std::string, double> dataTorque_;	// map to DOF
 		std::map<std::string, double> dataEMGMap_;	// map to muscle name
-		std::map<std::string, double> dataMEPMap_; // necessary? 
 		
 		double timeStamp_;
 		double timeNow_;
@@ -122,7 +124,6 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// Sockets
 		SOCKET positionSock_; // joint angles
 		SOCKET torqueSock_; // torque output
-		SOCKET mepSock_; // MEP inputs 
 		struct sockaddr_in torqueAddr_; // address for torque output
 };
 
