@@ -5,9 +5,7 @@ Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(
 {
 	// Init sockets to invalid (helps stop() on Linux/Windows)
 	positionSock_ = INVALID_SOCKET;
-	torqueIDSock_ = INVALID_SOCKET;
 	torqueSock_ = INVALID_SOCKET;
-	emgSock_ = INVALID_SOCKET;
 	mepSock_ = INVALID_SOCKET;
 }
 
@@ -15,8 +13,6 @@ Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(
 Exo_Plugin::~Exo_Plugin()
 {
 	delete feederPositionThread;
-	delete feederTorqueIDThread;
-	delete feederEMGThread;
 	delete feederMEPThread;
 	delete _xmlInterpreter;
 }
@@ -49,8 +45,6 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 
 	// Start Receiver Threads
 	feederPositionThread = new std::thread(&Exo_Plugin::positionFeed, this);
-	feederTorqueIDThread = new std::thread(&Exo_Plugin::torqueIDFeed, this);
-	feederEMGThread = new std::thread(&Exo_Plugin::emgFeed, this);
 	feederMEPThread = new std::thread(&Exo_Plugin::mepFeed, this);
 
 	// Pre-populate maps with zeros
@@ -60,21 +54,9 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 		dataTorque_[name] = 0.0;
 	}
 	data_.resize(dofName_.size(), 0.0);
-	dataTorqueID_.resize(dofName_.size(), 0.0);
 
 	// MEP Class
 	MEP_class mepModel;
-
-	// std::cout << "=== Exo Plugin Initialized ===" << std::endl;
-    // std::cout << "  Remote IP:          " << ip_ << std::endl;
-    // std::cout << "  Port (angles in):   " << port_ << std::endl;
-    // std::cout << "  Port (torques out):  " << port_ + 1 << std::endl;
-    // std::cout << "  Port (ID torques in): " << port_ + 2 << std::endl;
-    // std::cout << "  Port (EMG in):       " << port_ + 3 << std::endl;
-	// std::cout << "  Port (MEP parameters)" << port_ + 4 << std::endl;
-    // std::cout << "  DOFs:    " << dofName_.size() << std::endl;
-    // std::cout << "  Muscles: " << muscleName_.size() << std::endl;
-
 }
 
 //===========================================================================
@@ -97,10 +79,10 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 	memcpy(buffer.data(), data_.data(), sizeof(double) * data_.size());
 	sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
 
-	// std::cout<<"torque output:"; 
-	// for (auto a: data_)
-	// 	std::cout << a << " ";
-	// std::cout << std::endl;
+	std::cout<<"torque output:"; 
+	for (auto a: data_)
+		std::cout << a << " ";
+	std::cout << std::endl;
 }
 
 // Unused
@@ -169,8 +151,6 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
     return dataEMGMap_;
 }
 
-// MEP Parameter Map
-
 // Time Stamp
 const double& Exo_Plugin::getTime()
 {
@@ -221,11 +201,6 @@ void Exo_Plugin::positionFeed()
 		data_ = tempData;
 		mtxData_.unlock();
 
-		// std::cout<<"angles:"; 
-		// for (auto a: tempData)
-		// 	std::cout << a << " ";
-		// std::cout << std::endl;
-
 		if (record_)
 		{
 			loggerMutex_.lock();
@@ -236,99 +211,6 @@ void Exo_Plugin::positionFeed()
 
 	// Cleanup
 	closesocket(positionSock_);
-}
-
-void Exo_Plugin::torqueIDFeed()
-{
-	// Configure UDP Socket
-	struct sockaddr_in from;
-	socklen_t fromlen = sizeof(from);
-
-	struct sockaddr_in local;
-	local.sin_family = AF_INET;
-	local.sin_port = htons(port_+2);
-	local.sin_addr.s_addr = INADDR_ANY;
-
-	torqueIDSock_ = socket(AF_INET, SOCK_DGRAM, 0);
-	bind(torqueIDSock_, (sockaddr*)&local, sizeof(local));
-	std::cout << "Torque ID: listening on port " << port_ + 2 << std::endl;
-	
-	const int NBOFCHANNEL = dofName_.size();
-	double timeInitCpy;
-
-	// Main Loop
-	while (!threadStop_)
-	{
-		std::vector<char> dataChar;
-		std::vector<double> tempData;
-		tempData.resize(NBOFCHANNEL);
-		dataChar.resize(sizeof(double) * tempData.size());
-
-		recvfrom(torqueIDSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&from, &fromlen);
-		memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
-
-		timeInitCpy = rtb::getTime();
-
-		mtxDataTorqueID_.lock();
-		dataTorqueID_ = tempData;
-		mtxDataTorqueID_.unlock();
-
-		// std::cout<<"torque id:"; 
-		// for (auto a: tempData)
-		// 	std::cout << a << " ";
-		// std::cout << std::endl;
-
-		if (record_)
-		{
-			loggerMutex_.lock();
-			logger_->log(Logger::ID, timeInitCpy, tempData);
-			loggerMutex_.unlock();
-		}
-	}
-
-	// Cleanup 
-	closesocket(torqueIDSock_);
-}
-
-void Exo_Plugin::emgFeed()
-{
-	// std::this_thread::sleep_for(std::chrono::seconds(2));
-    struct sockaddr_in local;
-    struct sockaddr_in from;
-    socklen_t fromlen = sizeof(from);
-
-    local.sin_family = AF_INET;
-    local.sin_port = htons(port_ + 3);
-    local.sin_addr.s_addr = INADDR_ANY;
-
-    std::cout << "EMG: listening on port " << port_ + 3 << std::endl;
-
-    emgSock_ = socket(AF_INET, SOCK_DGRAM, 0);
-    bind(emgSock_, (sockaddr*)&local, sizeof(local));
-
-    const int NBOFCHANNEL = muscleName_.size();
-
-    while (!threadStop_)
-    {
-        std::vector<char> dataChar;
-        std::vector<double> tempData;
-        tempData.resize(NBOFCHANNEL);
-        dataChar.resize(sizeof(double) * tempData.size());
-
-        recvfrom(emgSock_, dataChar.data(), NBOFCHANNEL * sizeof(double), 0, (sockaddr*)&from, &fromlen);
-        memcpy(tempData.data(), dataChar.data(), NBOFCHANNEL * sizeof(double));
-
-        mtxDataEMG_.lock();
-        dataEMG_ = tempData;
-        mtxDataEMG_.unlock();
-
-		// std::cout<<"emg:"; 
-		// for (auto a: tempData)
-		// 	std::cout << a << " ";
-		// std::cout << std::endl;
-    }
-
-    closesocket(emgSock_);
 }
 
 void Exo_Plugin::mepFeed()
@@ -366,10 +248,6 @@ void Exo_Plugin::mepFeed()
 		walking_velocity = tempData[0];
 		tilt_angle = tempData[1];
 		gait_phase_index = mepModel.rad2idx(tempData[2]);
-		// mepModel.calcMEP_RT(tilt_angle,walking_velocity,gait_phase_index,muscleName_);
-		// dataMEP_[0] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[0]));
-		// dataMEP_[1] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[1]));
-		// dataMEP_[2] = mepModel.getMEP(gait_phase_index,mepModel.getMEPName(muscleName_[2]));
 		mtxDataMEP_.unlock();
     }
     closesocket(mepSock_);
@@ -384,14 +262,10 @@ void Exo_Plugin::stop()
 
 	// Close Sockets
 	closesocket(positionSock_);
-	closesocket(torqueIDSock_);
-	closesocket(emgSock_);
 	closesocket(torqueSock_);
 	closesocket(mepSock_);
 
 	feederPositionThread->join();
-	feederTorqueIDThread->join();
-	feederEMGThread->join();
 	feederMEPThread->join();
 
 	// Stop Recording

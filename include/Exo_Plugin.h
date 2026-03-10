@@ -26,6 +26,11 @@ typedef int SOCKET;
 #endif
 inline int closesocket(SOCKET s) { return ::close(s); }
 
+// Serial Comm
+#include <fcntl.h>      // for open()
+#include <termios.h>    // for serial port configuration
+#include <cerrno>
+
 // FOR CEINMS-RT ////////////////////////////////////
 #include <EmgAndAngleAndComsumerPlugin.h>
 #include "OpenSimFileLogger.h"
@@ -73,20 +78,16 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 
 		// UDP Receiver Threads
 		void positionFeed(); // listening for joint angles
-		void torqueIDFeed(); // listening for torque ID
-		void emgFeed();		 // listening for emg signals
 		void mepFeed(); 
 		std::thread* feederPositionThread; 
-		std::thread* feederTorqueIDThread; 
-		std::thread* feederEMGThread;
 		std::thread* feederMEPThread;
 		bool threadStop_; 
 
 		// Received Data  
 		//	Raw Data
 		std::vector<double> data_;			// joint angles
-		std::vector<double> dataTorqueID_;	// inverse dynamics
-		std::vector<double> dataEMG_;		// emg signals
+		std::vector<double> dataTorqueID_ = {0};	// set manually for hip only model...inverse dynamics
+		std::vector<double> dataEMG_ {.0107799, .0241375, .0112553};		// emg signals
 		std::vector<double> dataMEP_; // MEP inputs
 		// 	Maps 
 		std::map<std::string, double> dataAngle_; 	// map to DOF
@@ -120,9 +121,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 
 		// Sockets
 		SOCKET positionSock_; // joint angles
-		SOCKET torqueIDSock_; // torque IDs
 		SOCKET torqueSock_; // torque output
-		SOCKET emgSock_; // emg signals
 		SOCKET mepSock_; // MEP inputs 
 		struct sockaddr_in torqueAddr_; // address for torque output
 };
