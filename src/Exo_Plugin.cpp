@@ -11,7 +11,7 @@ Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(
 // Destructor
 Exo_Plugin::~Exo_Plugin()
 {
-	delete feederPositionThread;
+	delete serialThread;
 	delete _xmlInterpreter;
 }
 
@@ -42,7 +42,7 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 	torqueSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 
 	// Start Receiver Threads
-	feederPositionThread = new std::thread(&Exo_Plugin::positionFeed, this);
+	serialThread = new std::thread(&Exo_Plugin::serialFeed, this);
 
 	// Pre-populate maps with zeros
 	for (const auto& name : dofName_)
@@ -153,7 +153,7 @@ const double& Exo_Plugin::getTime()
 ////////////////////////////////////////////////////////
 // RECEIVER THREADS
 ////////////////////////////////////////////////////////
-void Exo_Plugin::positionFeed()
+void Exo_Plugin::serialFeed()
 {
 	double timeInitCpy; 
 
@@ -219,7 +219,7 @@ void Exo_Plugin::stop()
 	// Close Serial Port
 	close(fd);
 
-	feederPositionThread->join();
+	serialThread->join();
 
 	// Stop Recording
 	if (record_)

@@ -18,9 +18,6 @@
 #include <unistd.h>
 // (some cross-platform abstraction)
 typedef int SOCKET;
-#ifndef SOCKET_ERROR
-#define SOCKET_ERROR (-1)
-#endif
 #ifndef INVALID_SOCKET
 #define INVALID_SOCKET (-1)
 #endif
@@ -77,8 +74,8 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// MEP_class mepModel;
 
 		// UDP Receiver Threads
-		void positionFeed(); // listening for joint angles
-		std::thread* feederPositionThread; 
+		void serialFeed(); // listening for joint angles
+		std::thread* serialThread; 
 		bool threadStop_; 
 
 		// Serial Communication
@@ -122,7 +119,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		OpenSimFileLogger<double>* logger_;
 
 		// Sockets
-		SOCKET positionSock_; // joint angles
+		// SOCKET positionSock_; // joint angles
 		SOCKET torqueSock_; // torque output
 		struct sockaddr_in torqueAddr_; // address for torque output
 };
