@@ -1,10 +1,9 @@
 #include "Exo_Plugin.h"
 
 // Constructor
-Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false), newData_(false)
+Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false)
 {
 	// Init sockets to invalid (helps stop() on Linux/Windows)
-	// positionSock_ = INVALID_SOCKET;
 	torqueSock_ = INVALID_SOCKET;
 }
 
@@ -26,14 +25,6 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 	_xmlInterpreter->readXML();
 	port_ = _xmlInterpreter->getPort();
 	ip_ = _xmlInterpreter->getIP();
-
-	// Logging
-	if (record_)
-	{
-		logger_ = new OpenSimFileLogger<double>(outDirectory_);
-		logger_->addLog(Logger::IK, dofName_);
-		logger_->addLog(Logger::ID, dofName_);
-	}
 
 	// Torque Output Sockets
 	torqueAddr_.sin_family = AF_INET;
@@ -58,6 +49,7 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 //===========================================================================
 void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
+	
 	std::vector<char> buffer;
 	buffer.resize(sizeof(double) * dofTorque.size());
 	memcpy(buffer.data(), dofTorque.data(), sizeof(double) * dofTorque.size());
@@ -159,16 +151,16 @@ void Exo_Plugin::serialFeed()
 
 	// Serial Communcation 
 	//   Port
-	serial_port = "/dev/ttyACM0"; // arduino serial port 
-	fd = open(serial_port, O_RDWR); // open  port, read+write access
+	const char* serial_port = "/dev/ttyACM0"; // arduino serial port 
+	serial_fd = open(serial_port, O_RDWR); // open  port, read+write access
 
-	if (fd<0){
+	if (serial_fd<0){
 		std::cerr << "Failed to open serial port\n";
         std::cerr << std::strerror(errno) <<"\n";
 	}
 	//  Configuration 
     memset(&tty, 0, sizeof tty); // clear 
-    tcgetattr(fd, &tty); // get current settings
+    tcgetattr(serial_fd, &tty); // get current settings
     cfsetispeed(&tty, B115200); //baud rate
     cfsetospeed(&tty, B115200);
     tty.c_cflag |= (CLOCAL | CREAD); 
@@ -179,16 +171,16 @@ void Exo_Plugin::serialFeed()
     tty.c_lflag = 0;
     tty.c_iflag = 0;
     tty.c_oflag = 0;
-    tcsetattr(fd, TCSANOW, &tty);
+    tcsetattr(serial_fd, TCSANOW, &tty);
 	//  Init
 	MuxPacket   serial_data; 
     uint8_t buffer[sizeof(MuxPacket)]; // size 16 bytes (4 floats)
-    std::cout<<"Size of MuxPacket: "<<sizeof(MuxPacket)<<" Bytes"<<std::endl;
+    // std::cout<<"Size of MuxPacket: "<<sizeof(MuxPacket)<<" Bytes"<<std::endl;
 
 	// Main Loop
 	while (!threadStop_)
 	{
-		int bytesRead = read(fd, &buffer, sizeof(MuxPacket));
+		int bytesRead = read(serial_fd, &buffer, sizeof(MuxPacket));
 
         if (bytesRead == sizeof(MuxPacket)){
             std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
@@ -204,6 +196,8 @@ void Exo_Plugin::serialFeed()
 		data_ = {serial_data.angle};
 		mtxData_.unlock();
 	}
+
+	close(serial_fd);
 }
 
 ////////////////////////////////////////////////////////
@@ -217,16 +211,10 @@ void Exo_Plugin::stop()
 	closesocket(torqueSock_);
 
 	// Close Serial Port
-	close(fd);
+	close(serial_fd);
 
 	serialThread->join();
 
-	// Stop Recording
-	if (record_)
-	{
-		logger_->stop();
-		delete logger_;
-	}
 }
 
 /////////////////////////////////////////////////////////////

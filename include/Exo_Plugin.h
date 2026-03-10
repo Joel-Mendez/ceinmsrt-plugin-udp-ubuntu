@@ -72,17 +72,15 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 	protected:
 		// MEP 
 		// MEP_class mepModel;
-
-		// UDP Receiver Threads
+		
+		// Serial Communication
+		struct MuxPacket {float angle, speed, tilt, gp;};
+		// const char* serial_port; // Arduino serial port
+		int serial_fd; // open port, read+write access
+		struct termios tty; 
 		void serialFeed(); // listening for joint angles
 		std::thread* serialThread; 
 		bool threadStop_; 
-
-		// Serial Communication
-		struct MuxPacket {float angle, speed, tilt, gp;};
-		const char* serial_port; // Arduino serial port
-		int fd; // open port, read+write access
-		struct termios tty; 
 
 		// Received Data  
 		//	Raw Data
@@ -96,7 +94,6 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		
 		double timeStamp_;
 		double timeNow_;
-		bool newData_; 
 
 		// Thread Safety
 		std::mutex mtxTime_;
@@ -116,7 +113,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		bool record_;
 
 		// Logging
-		OpenSimFileLogger<double>* logger_;
+		// OpenSimFileLogger<double>* logger_;
 
 		// Sockets
 		// SOCKET positionSock_; // joint angles
