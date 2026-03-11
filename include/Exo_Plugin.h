@@ -74,7 +74,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// MEP_class mepModel;
 		
 		// Serial Communication
-		struct MuxPacket {float angle, speed, tilt, gp;};
+		struct MuxPacket {float angle, speed, tilt, gp, torque;};
 		// const char* serial_port; // Arduino serial port
 		int serial_fd; // open port, read+write access
 		struct termios tty; 
@@ -98,7 +98,6 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// Thread Safety
 		std::mutex mtxTime_;
 		std::mutex mtxData_;
-		std::mutex loggerMutex_;
 		std::mutex mtxDataTorqueID_;
 		std::mutex mtxDataEMG_;
 		std::mutex mtxDataMEP_; 

@@ -49,26 +49,15 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 //===========================================================================
 void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
-	
-	std::vector<char> buffer;
-	buffer.resize(sizeof(double) * dofTorque.size());
-	memcpy(buffer.data(), dofTorque.data(), sizeof(double) * dofTorque.size());
-	sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
-
-	std::cout<<"torque output:"; 
-	for (auto a: dofTorque)
-		std::cout << a << " ";
-	std::cout << std::endl;
-
-	// std::vector<char> buffer;
-	// buffer.resize(sizeof(double) * data_.size());
-	// memcpy(buffer.data(), data_.data(), sizeof(double) * data_.size());
-	// sendto(torqueSock_, buffer.data(), buffer.size(), 0, (sockaddr*)&torqueAddr_, sizeof(torqueAddr_));
-
-	// std::cout<<"torque output:"; 
-	// for (auto a: data_)
-	// 	std::cout << a << " ";
-	// std::cout << std::endl;
+	uint8_t write_buffer[5];
+	uint8_t startByte = 0xBB; 
+	mtxData_.lock();
+	float torque = (float)data_[0];
+	mtxData_.unlock();
+	write_buffer[0] = startByte;
+	memcpy(write_buffer+1, &torque, sizeof(float));
+	write(serial_fd, write_buffer, 5);
+	std::cout<<"torque output: "<<torque<<std::endl;
 }
 
 // Unused
@@ -175,22 +164,43 @@ void Exo_Plugin::serialFeed()
 	//  Init
 	MuxPacket   serial_data; 
     uint8_t buffer[sizeof(MuxPacket)]; // size 16 bytes (4 floats)
-    // std::cout<<"Size of MuxPacket: "<<sizeof(MuxPacket)<<" Bytes"<<std::endl;
+    std::cout<<"Size of MuxPacket: "<<sizeof(MuxPacket)<<" Bytes"<<std::endl;
 
 	// Main Loop
 	while (!threadStop_)
 	{
-		int bytesRead = read(serial_fd, &buffer, sizeof(MuxPacket));
+		// Read - Start Byte
+		uint8_t	startByte = 0; 
+		while (startByte != 0xAA && !threadStop_)
+		{
+			int n = read(serial_fd, &startByte,1);
+			if (n<=0) continue; 
+		}
+		// std::cout<<"StartByte: "<<(int)startByte<<std::endl;
 
-        if (bytesRead == sizeof(MuxPacket)){
-            std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
-            std::cout<<"Received: "<<serial_data.angle<<", "<<serial_data.speed<<", "<<serial_data.tilt<<", "<<serial_data.gp<<std::endl;
+
+		// Read - Full Packet
+		// int bytesRead = read(serial_fd, &buffer, sizeof(MuxPacket));
+
+        // if (bytesRead == sizeof(MuxPacket)){
+        //     std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
+        //     std::cout<<"Received: "<<serial_data.angle<<", "<<serial_data.speed<<", "<<serial_data.tilt<<", "<<serial_data.gp<<", "<<serial_data.torque<<std::endl;
+        // }
+
+		// Read - Main Packet
+        int totalRead = 0;
+        while (totalRead < (int)sizeof(MuxPacket))
+        {
+            int n = read(serial_fd, buffer + totalRead, sizeof(MuxPacket) - totalRead);
+            if (n > 0) totalRead += n;
         }
+        std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
+		std::cout<<"Received: "<<serial_data.angle<<", "<<serial_data.speed<<", "<<serial_data.tilt<<", "<<serial_data.gp<<", "<<serial_data.torque<<std::endl;
 
 		mtxTime_.lock();
 		timeStamp_ = rtb::getTime();
 		timeInitCpy = timeStamp_;
-		mtxTime_.unlock();
+		mtxTime_.unlock(); 
 
 		mtxData_.lock();
 		data_ = {serial_data.angle};
