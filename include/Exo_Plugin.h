@@ -71,7 +71,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 
 	protected:
 		// MEP 
-		// MEP_class mepModel;
+		MEP_class mepModel;
 		
 		// Serial Communication
 		struct MuxPacket {float angle, speed, tilt, gp, time, prev_time, torque;};
@@ -116,9 +116,8 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// OpenSimFileLogger<double>* logger_;
 
 		// Sockets
-		// SOCKET positionSock_; // joint angles
-		SOCKET torqueSock_; // torque output
-		struct sockaddr_in torqueAddr_; // address for torque output
+		// SOCKET torqueSock_; // torque output
+		// struct sockaddr_in torqueAddr_; // address for torque output
 };
 
 #endif

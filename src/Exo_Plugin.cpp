@@ -4,7 +4,7 @@
 Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false)
 {
 	// Init sockets to invalid (helps stop() on Linux/Windows)
-	torqueSock_ = INVALID_SOCKET;
+	// torqueSock_ = INVALID_SOCKET;
 }
 
 // Destructor
@@ -27,10 +27,10 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 	ip_ = _xmlInterpreter->getIP();
 
 	// Torque Output Sockets
-	torqueAddr_.sin_family = AF_INET;
-	torqueAddr_.sin_port = htons(port_+1);
-	torqueAddr_.sin_addr.s_addr = inet_addr(ip_.c_str());
-	torqueSock_ = socket(AF_INET, SOCK_DGRAM, 0);
+	// torqueAddr_.sin_family = AF_INET;
+	// torqueAddr_.sin_port = htons(port_+1);
+	// torqueAddr_.sin_addr.s_addr = inet_addr(ip_.c_str());
+	// torqueSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 
 	// Start Receiver Threads
 	serialThread = new std::thread(&Exo_Plugin::serialFeed, this);
@@ -209,9 +209,6 @@ void Exo_Plugin::serialFeed()
 void Exo_Plugin::stop()
 {
 	threadStop_ = true;
-
-	// Close Sockets
-	closesocket(torqueSock_);
 
 	// Close Serial Port
 	close(serial_fd);
