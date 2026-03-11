@@ -26,11 +26,7 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 	port_ = _xmlInterpreter->getPort();
 	ip_ = _xmlInterpreter->getIP();
 
-	// Torque Output Sockets
-	// torqueAddr_.sin_family = AF_INET;
-	// torqueAddr_.sin_port = htons(port_+1);
-	// torqueAddr_.sin_addr.s_addr = inet_addr(ip_.c_str());
-	// torqueSock_ = socket(AF_INET, SOCK_DGRAM, 0);
+	// Initialize MEP Class
 
 	// Start Receiver Threads
 	serialThread = new std::thread(&Exo_Plugin::serialFeed, this);
@@ -114,7 +110,8 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
 
     std::vector<double> dataSafe;
     mtxDataEMG_.lock();
-	dataSafe = dataEMG_;
+	// dataSafe = dataEMG_;
+	dataSafe = dataMEP_;
     mtxDataEMG_.unlock();
 
     if (dataSafe.size() != 0)
@@ -193,10 +190,18 @@ void Exo_Plugin::serialFeed()
 		timeStamp_ = rtb::getTime();
 		timeInitCpy = timeStamp_;
 		time = serial_data.time;
+		walking_velocity = serial_data.speed;
+		tilt_angle = serial_data.tilt; 
+		gait_phase_index = MEP.rad2idx(serial_data.gp);
+		MEP.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index,muscleName_);
+		dataMEP_[0] = MEP.getMEP(gait_phase_index,MEP.getMEPName(muscleName_[0]));
+		dataMEP_[1] = MEP.getMEP(gait_phase_index,MEP.getMEPName(muscleName_[0]));
+		dataMEP_[2] = MEP.getMEP(gait_phase_index,MEP.getMEPName(muscleName_[0]));
 		mtxTime_.unlock(); 
 
 		mtxData_.lock();
-		data_ = {serial_data.angle};
+		// data_ = {serial_data.angle};
+		data_ = {26};
 		mtxData_.unlock();
 	}
 
