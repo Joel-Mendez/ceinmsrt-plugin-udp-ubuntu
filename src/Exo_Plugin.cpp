@@ -49,14 +49,16 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 //===========================================================================
 void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
-	uint8_t write_buffer[5];
+	uint8_t write_buffer[9];
 	uint8_t startByte = 0xBB; 
 	mtxData_.lock();
-	float torque = (float)data_[0];
+	float torque = (float)dofTorque[0];
+	float prev_time = (float)time; 
 	mtxData_.unlock();
 	write_buffer[0] = startByte;
 	memcpy(write_buffer+1, &torque, sizeof(float));
-	write(serial_fd, write_buffer, 5);
+	memcpy(write_buffer+5, &prev_time, sizeof(float));
+	write(serial_fd, write_buffer, 9);
 	std::cout<<"torque output: "<<torque<<std::endl;
 }
 
@@ -163,7 +165,7 @@ void Exo_Plugin::serialFeed()
     tcsetattr(serial_fd, TCSANOW, &tty);
 	//  Init
 	MuxPacket   serial_data; 
-    uint8_t buffer[sizeof(MuxPacket)]; // size 16 bytes (4 floats)
+    uint8_t buffer[sizeof(MuxPacket)]; 
     std::cout<<"Size of MuxPacket: "<<sizeof(MuxPacket)<<" Bytes"<<std::endl;
 
 	// Main Loop
@@ -176,16 +178,6 @@ void Exo_Plugin::serialFeed()
 			int n = read(serial_fd, &startByte,1);
 			if (n<=0) continue; 
 		}
-		// std::cout<<"StartByte: "<<(int)startByte<<std::endl;
-
-
-		// Read - Full Packet
-		// int bytesRead = read(serial_fd, &buffer, sizeof(MuxPacket));
-
-        // if (bytesRead == sizeof(MuxPacket)){
-        //     std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
-        //     std::cout<<"Received: "<<serial_data.angle<<", "<<serial_data.speed<<", "<<serial_data.tilt<<", "<<serial_data.gp<<", "<<serial_data.torque<<std::endl;
-        // }
 
 		// Read - Main Packet
         int totalRead = 0;
@@ -195,11 +187,12 @@ void Exo_Plugin::serialFeed()
             if (n > 0) totalRead += n;
         }
         std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
-		std::cout<<"Received: "<<serial_data.angle<<", "<<serial_data.speed<<", "<<serial_data.tilt<<", "<<serial_data.gp<<", "<<serial_data.torque<<std::endl;
+		std::cout<<"Pos:"<<serial_data.angle<<", Speed:"<<serial_data.speed<<", Tilt:"<<serial_data.tilt<<", GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", Torque:"<<serial_data.torque<<std::endl;
 
 		mtxTime_.lock();
 		timeStamp_ = rtb::getTime();
 		timeInitCpy = timeStamp_;
+		time = serial_data.time;
 		mtxTime_.unlock(); 
 
 		mtxData_.lock();

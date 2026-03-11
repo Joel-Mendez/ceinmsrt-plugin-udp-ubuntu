@@ -74,7 +74,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// MEP_class mepModel;
 		
 		// Serial Communication
-		struct MuxPacket {float angle, speed, tilt, gp, torque;};
+		struct MuxPacket {float angle, speed, tilt, gp, time, prev_time, torque;};
 		// const char* serial_port; // Arduino serial port
 		int serial_fd; // open port, read+write access
 		struct termios tty; 
@@ -87,6 +87,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		std::vector<double> data_;			// joint angles
 		std::vector<double> dataTorqueID_ = {0};	// set manually for hip only model...inverse dynamics
 		std::vector<double> dataEMG_ {.0107799, .0241375, .0112553};		// emg signals
+		float time;
 		// 	Maps 
 		std::map<std::string, double> dataAngle_; 	// map to DOF
 		std::map<std::string, double> dataTorque_;	// map to DOF
