@@ -75,10 +75,11 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 
 	protected:
 		// MEP 
-		MEP_class MEP;
+		MEP_class MEP_right;
+		MEP_class MEP_left;
 		float walking_velocity;
 		float tilt_angle;
-		float gait_phase_index;
+		float gait_phase_index_right;
 		
 		// Serial Communication
 		struct MuxPacket {float angle_r, gp_r, angle_l, gp_l, speed, tilt, time, prev_time, torque_r, torque_l;};

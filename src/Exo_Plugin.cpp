@@ -224,11 +224,11 @@ void Exo_Plugin::serialFeed()
 		time = serial_data.time;
 		walking_velocity = serial_data.speed;
 		tilt_angle = serial_data.tilt; 
-		gait_phase_index = MEP.rad2idx(serial_data.gp_r);
-		MEP.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index,muscleName_);
-		dataMEP_[0] = MEP.getMEP(gait_phase_index,MEP.getMEPName(muscleName_[0]));
-		dataMEP_[1] = MEP.getMEP(gait_phase_index,MEP.getMEPName(muscleName_[0]));
-		dataMEP_[2] = MEP.getMEP(gait_phase_index,MEP.getMEPName(muscleName_[0]));
+		gait_phase_index_right = MEP_right.rad2idx(serial_data.gp_r);
+		MEP_right.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index_right,muscleName_);
+		dataMEP_[0] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(muscleName_[0]));
+		dataMEP_[1] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(muscleName_[0]));
+		dataMEP_[2] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(muscleName_[0]));
 		mtxTime_.unlock(); 
 
 		mtxData_.lock();
