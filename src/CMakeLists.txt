@@ -1,6 +1,10 @@
 if(UNIX)
 	# Specify plugin name 
 	set(PLUGIN_NAME Exo_Plugin)
+
+	# Find ROS2 packages
+    find_package(rclcpp REQUIRED)
+    find_package(std_msgs REQUIRED)
 	
 	# Source File 
 	ADD_LIBRARY(${PLUGIN_NAME} 
@@ -26,6 +30,8 @@ if(UNIX)
 		${Boost_LIBRARIES}
 		XercesC::XercesC
 		pthread
+		rclcpp::rclcpp
+        ${std_msgs_TARGETS}
 	)
 	
 endif()

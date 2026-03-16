@@ -1,7 +1,7 @@
 #include "Exo_Plugin.h"
 
 // Constructor
-Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false)
+Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false),rosThread_(nullptr)
 {
 	// Init sockets to invalid (helps stop() on Linux/Windows)
 	// torqueSock_ = INVALID_SOCKET;
@@ -12,6 +12,7 @@ Exo_Plugin::~Exo_Plugin()
 {
 	delete serialThread;
 	delete _xmlInterpreter;
+	delete rosThread_;
 }
 
 //===========================================================================
@@ -31,6 +32,25 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 	// Start Receiver Threads
 	serialThread = new std::thread(&Exo_Plugin::serialFeed, this);
 
+	// ROS2 Init
+	rclcpp::init(0, nullptr);
+    rosNode_ = std::make_shared<rclcpp::Node>("exo_plugin");
+
+    classifierSub_ = rosNode_->create_subscription<std_msgs::msg::String>(
+        "chatter", 10,
+        [this](const std_msgs::msg::String::SharedPtr msg) {
+            mtxData_.lock();
+            classifierOutput_ = msg->data;
+            mtxData_.unlock();
+            std::cout << "Classifier: " << msg->data << std::endl;
+        }
+    );
+
+    rosThread_ = new std::thread(&Exo_Plugin::rosSpin, this);
+
+    std::cout << "  ROS2 node: exo_plugin" << std::endl;
+    std::cout << "  Subscribed to: chatter" << std::endl;
+
 	// Pre-populate maps with zeros
 	for (const auto& name : dofName_)
 	{
@@ -40,6 +60,14 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 	data_.resize(dofName_.size(), 0.0);
 }
 
+void Exo_Plugin::rosSpin()
+{
+    while (!threadStop_ && rclcpp::ok())
+    {
+        rclcpp::spin_some(rosNode_);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
 //===========================================================================
 // DATA OUTPUT
 //===========================================================================
@@ -55,7 +83,7 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 	memcpy(write_buffer+1, &torque, sizeof(float));
 	memcpy(write_buffer+5, &prev_time, sizeof(float));
 	write(serial_fd, write_buffer, 9);
-	std::cout<<"torque output: "<<torque<<std::endl;
+	// std::cout<<"torque output: "<<torque<<std::endl;
 }
 
 // Unused
@@ -184,7 +212,8 @@ void Exo_Plugin::serialFeed()
             if (n > 0) totalRead += n;
         }
         std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
-		std::cout<<"Pos:"<<serial_data.angle<<", Speed:"<<serial_data.speed<<", Tilt:"<<serial_data.tilt<<", GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", Torque:"<<serial_data.torque<<std::endl;
+		// std::cout<<"Pos:"<<serial_data.angle<<", Speed:"<<serial_data.speed<<", Tilt:"<<serial_data.tilt<<", GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", Torque:"<<serial_data.torque<<std::endl;
+		std::cout<<"GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", deltaT:"<<serial_data.time - serial_data.prev_time<<std::endl;
 
 		mtxTime_.lock();
 		timeStamp_ = rtb::getTime();
@@ -219,6 +248,9 @@ void Exo_Plugin::stop()
 	close(serial_fd);
 
 	serialThread->join();
+
+	rclcpp::shutdown();
+    if (rosThread_) rosThread_->join();
 
 }
 

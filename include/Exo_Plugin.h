@@ -38,6 +38,10 @@ inline int closesocket(SOCKET s) { return ::close(s); }
 // FOR MEP 
 #include "MEP_class.h"
 
+// FOR ROS
+#include <rclcpp/rclcpp.hpp> 
+#include <std_msgs/msg/string.hpp>
+
 // CLASS DEFINITION FOR PLUGIN ///////////////////////
 class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 	public:
@@ -114,6 +118,13 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		std::vector<std::string> dofName_;
 		std::vector<std::string> muscleName_;
 		bool record_;
+
+		// ROS
+		rclcpp::Node::SharedPtr rosNode_;
+		rclcpp::Subscription<std_msgs::msg::String>::SharedPtr classifierSub_;
+		std::thread* rosThread_;
+		void rosSpin();
+		std::string classifierOutput_; 
 };
 
 #endif
