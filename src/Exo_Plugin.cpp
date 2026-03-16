@@ -73,16 +73,18 @@ void Exo_Plugin::rosSpin()
 //===========================================================================
 void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
-	uint8_t write_buffer[9];
+	uint8_t write_buffer[13];
 	uint8_t startByte = 0xBB; 
 	mtxData_.lock();
-	float torque = (float)dofTorque[0];
+	float torque_r = (float)dofTorque[0];
+	float torque_l = torque_r; // change later to corresponding joint torque
 	float prev_time = (float)time; 
 	mtxData_.unlock();
 	write_buffer[0] = startByte;
-	memcpy(write_buffer+1, &torque, sizeof(float));
-	memcpy(write_buffer+5, &prev_time, sizeof(float));
-	write(serial_fd, write_buffer, 9);
+	memcpy(write_buffer+1, &torque_r, sizeof(float));
+	memcpy(write_buffer+5, &torque_l, sizeof(float));
+	memcpy(write_buffer+9, &prev_time, sizeof(float));
+	write(serial_fd, write_buffer, 13);
 	// std::cout<<"torque output: "<<torque<<std::endl;
 }
 
@@ -213,7 +215,8 @@ void Exo_Plugin::serialFeed()
         }
         std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
 		// std::cout<<"Pos:"<<serial_data.angle<<", Speed:"<<serial_data.speed<<", Tilt:"<<serial_data.tilt<<", GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", Torque:"<<serial_data.torque<<std::endl;
-		std::cout<<"GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", deltaT:"<<serial_data.time - serial_data.prev_time<<std::endl;
+		// std::cout<<"GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", deltaT:"<<serial_data.time - serial_data.prev_time<<std::endl;
+		std::cout<<"Right Leg - Angle:"<<serial_data.angle_r<<" GP:"<<serial_data.gp_r<<"	Left Leg - Angle:"<<serial_data.angle_l<<" GP:"<<serial_data.gp_l<<"	Walking Speed:"<<serial_data.speed<<", Terrain Angle:"<<serial_data.tilt<<"		Time: "<<serial_data.time<<" PrevTime:"<<serial_data.prev_time<<" 	TorqueR:"<<serial_data.torque_r<<", TorqueL:"<<serial_data.torque_l<<std::endl;
 
 		mtxTime_.lock();
 		timeStamp_ = rtb::getTime();
@@ -221,7 +224,7 @@ void Exo_Plugin::serialFeed()
 		time = serial_data.time;
 		walking_velocity = serial_data.speed;
 		tilt_angle = serial_data.tilt; 
-		gait_phase_index = MEP.rad2idx(serial_data.gp);
+		gait_phase_index = MEP.rad2idx(serial_data.gp_r);
 		MEP.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index,muscleName_);
 		dataMEP_[0] = MEP.getMEP(gait_phase_index,MEP.getMEPName(muscleName_[0]));
 		dataMEP_[1] = MEP.getMEP(gait_phase_index,MEP.getMEPName(muscleName_[0]));
@@ -229,8 +232,8 @@ void Exo_Plugin::serialFeed()
 		mtxTime_.unlock(); 
 
 		mtxData_.lock();
-		// data_ = {serial_data.angle};
-		data_ = {26};
+		data_ = {serial_data.angle_r};
+		// data_ = {26};
 		mtxData_.unlock();
 	}
 

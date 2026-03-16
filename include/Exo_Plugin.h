@@ -81,7 +81,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		float gait_phase_index;
 		
 		// Serial Communication
-		struct MuxPacket {float angle, speed, tilt, gp, time, prev_time, torque;};
+		struct MuxPacket {float angle_r, gp_r, angle_l, gp_l, speed, tilt, time, prev_time, torque_r, torque_l;};
 		int serial_fd; // open port, read+write access
 		struct termios tty; 
 		void serialFeed(); // listening for joint angles
