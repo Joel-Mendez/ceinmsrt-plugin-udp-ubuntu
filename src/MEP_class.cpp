@@ -301,6 +301,9 @@ std::string MEP_class::getMEPName(const std::string& ceinmsName)
     if (ceinmsName == "rect_fem_r") return "RFem";
     if (ceinmsName == "bifemlh_r") return "BFem";
     if (ceinmsName == "semimem_r") return "Semi";
+    if (ceinmsName == "rect_fem_l") return "RFem";
+    if (ceinmsName == "bifemlh_l") return "BFem";
+    if (ceinmsName == "semimem_l") return "Semi";
 }
 
 int MEP_class::getMuscle_Index(string muscle) //

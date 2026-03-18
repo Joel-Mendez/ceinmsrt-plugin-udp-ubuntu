@@ -80,6 +80,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		float walking_velocity;
 		float tilt_angle;
 		float gait_phase_index_right;
+		float gait_phase_index_left;
 		
 		// Serial Communication
 		struct MuxPacket {float angle_r, gp_r, angle_l, gp_l, speed, tilt, time, prev_time, torque_r, torque_l;};
@@ -92,9 +93,9 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// Received Data  
 		//	Raw Data
 		std::vector<double> data_;			// joint angles
-		std::vector<double> dataTorqueID_ = {0};	// set manually for hip only model...inverse dynamics
-		std::vector<double> dataEMG_ {.0107799, .0241375, .0112553};		// emg signals
-		std::vector<double> dataMEP_ {0, 0, 0};
+		std::vector<double> dataTorqueID_ = {0, 0};	// set manually for hip only model...inverse dynamics
+		std::vector<double> dataEMG_ {.0107799, .0241375, .0112553, 0, 0, 0};		// emg signals
+		std::vector<double> dataMEP_ {0, 0, 0, 0, 0, 0};
 		float time;
 		// 	Maps 
 		std::map<std::string, double> dataAngle_; 	// map to DOF
@@ -118,6 +119,8 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		std::string outDirectory_;
 		std::vector<std::string> dofName_;
 		std::vector<std::string> muscleName_;
+		std::vector<std::string> rightMuscles;
+		std::vector<std::string> leftMuscles;
 		bool record_;
 
 		// ROS

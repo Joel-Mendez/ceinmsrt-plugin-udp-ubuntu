@@ -77,7 +77,10 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 	uint8_t startByte = 0xBB; 
 	mtxData_.lock();
 	float torque_r = (float)dofTorque[0];
-	float torque_l = torque_r; // change later to corresponding joint torque
+	float torque_l = (float)dofTorque[1];
+	// float torque_l = torque_r; // change later to corresponding joint torque
+	// float torque_r = (float)data_[0];
+	// float torque_l = (float)data_[1];
 	float prev_time = (float)time; 
 	mtxData_.unlock();
 	write_buffer[0] = startByte;
@@ -110,6 +113,15 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapAngle()
 	if (dataSafe.size() != 0)
 		for (std::vector<std::string>::const_iterator it = dofName_.begin(); it != dofName_.end(); it++)
 			dataAngle_[*it] = dataSafe[std::distance<std::vector<std::string>::const_iterator>(dofName_.begin(), it)];
+
+	static bool printed = false;
+    if (!printed && !dofName_.empty())
+    {
+        std::cout << "DOF names: ";
+        for (auto& n : dofName_) std::cout << n << " ";
+        std::cout << std::endl;
+        printed = true;
+    }
 
 	return dataAngle_;
 }
@@ -148,6 +160,15 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
         for (size_t i = 0; i < muscleName_.size() && i < dataSafe.size(); i++)
             dataEMGMap_[muscleName_[i]] = dataSafe[i];
 
+	static bool printed = false;
+    if (!printed && !muscleName_.empty())
+    {
+        std::cout << "Muscle names: ";
+        for (auto& n : muscleName_) std::cout << n << " ";
+        std::cout << std::endl;
+        printed = true;
+    }
+
     return dataEMGMap_;
 }
 
@@ -166,6 +187,8 @@ const double& Exo_Plugin::getTime()
 void Exo_Plugin::serialFeed()
 {
 	double timeInitCpy; 
+	std::vector<std::string> rightMuscles(muscleName_.begin(), muscleName_.begin() + 3);
+	std::vector<std::string> leftMuscles(muscleName_.begin() + 3, muscleName_.begin() + 6);
 
 	// Serial Communcation 
 	//   Port
@@ -224,16 +247,25 @@ void Exo_Plugin::serialFeed()
 		time = serial_data.time;
 		walking_velocity = serial_data.speed;
 		tilt_angle = serial_data.tilt; 
+
+		// Right-side MEP
 		gait_phase_index_right = MEP_right.rad2idx(serial_data.gp_r);
-		MEP_right.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index_right,muscleName_);
-		dataMEP_[0] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(muscleName_[0]));
-		dataMEP_[1] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(muscleName_[0]));
-		dataMEP_[2] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(muscleName_[0]));
+		MEP_right.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index_right,rightMuscles);
+		dataMEP_[0] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[0]));
+		dataMEP_[1] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[1]));
+		dataMEP_[2] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[2]));
+
+		// Left-side MEP
+		gait_phase_index_left = MEP_left.rad2idx(serial_data.gp_l);
+		MEP_left.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index_left,leftMuscles);
+		dataMEP_[3] = MEP_left.getMEP(gait_phase_index_left,MEP_left.getMEPName(leftMuscles[0]));
+		dataMEP_[4] = MEP_left.getMEP(gait_phase_index_left,MEP_left.getMEPName(leftMuscles[1]));
+		dataMEP_[5] = MEP_left.getMEP(gait_phase_index_left,MEP_left.getMEPName(leftMuscles[2]));	
+
 		mtxTime_.unlock(); 
 
 		mtxData_.lock();
-		data_ = {serial_data.angle_r};
-		// data_ = {26};
+		data_ = {serial_data.angle_r, serial_data.angle_l};
 		mtxData_.unlock();
 	}
 
