@@ -77,18 +77,34 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		// MEP 
 		MEP_class MEP_right;
 		MEP_class MEP_left;
-		float walking_velocity;
-		float tilt_angle;
+		float walking_velocity_r;
+		float walking_velocity_l;
+		float tilt_angle_r;
+		float tilt_angle_l;
 		float gait_phase_index_right;
 		float gait_phase_index_left;
 		
 		// Serial Communication
-		struct MuxPacket {float angle_r, gp_r, angle_l, gp_l, speed, tilt, time, prev_time, torque_r, torque_l;};
-		int serial_fd; // open port, read+write access
+		struct MuxPacket {float angle, gp, speed, tilt, time, prev_time, torque;};
+		uint8_t buffer_right[sizeof(MuxPacket)]; 
+		uint8_t buffer_left[sizeof(MuxPacket)]; 
+		void serial_write(int serial_fd, float torque, float prev_time);
+		void print_serial_input(MuxPacket serial_data, std::string side);
+		MuxPacket serial_read(int serial_fd, uint8_t* buffer, MuxPacket serial_data);
+		int serial_fd_right; 
+		int serial_fd_left;
+		void serial_config(int serial_fd);
 		struct termios tty; 
 		void serialFeed(); // listening for joint angles
+		// void serialFeedLeft();
 		std::thread* serialThread; 
+		// std::thread* serialThread_left;
 		bool threadStop_; 
+
+		// UDP Streaming
+		int logSock_;
+		struct sockaddr_in laptopAddr_;
+		struct LogPacket { float angle_r, angle_l, torque_r, torque_l; };
 
 		// Received Data  
 		//	Raw Data
@@ -96,7 +112,8 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		std::vector<double> dataTorqueID_ = {0, 0};	// set manually for hip only model...inverse dynamics
 		std::vector<double> dataEMG_ {.0107799, .0241375, .0112553, 0, 0, 0};		// emg signals
 		std::vector<double> dataMEP_ {0, 0, 0, 0, 0, 0};
-		float time;
+		float time_r;
+		float time_l;
 		// 	Maps 
 		std::map<std::string, double> dataAngle_; 	// map to DOF
 		std::map<std::string, double> dataTorque_;	// map to DOF
@@ -110,7 +127,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		std::mutex mtxData_;
 		std::mutex mtxDataTorqueID_;
 		std::mutex mtxDataEMG_;
-		std::mutex mtxDataMEP_; 
+		std::mutex mtxDataMEP_;
 		
 		// Configuration 
 		XMLInterpreter* _xmlInterpreter;

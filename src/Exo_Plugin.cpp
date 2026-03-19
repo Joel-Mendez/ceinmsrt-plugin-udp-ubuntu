@@ -11,6 +11,8 @@ Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(
 Exo_Plugin::~Exo_Plugin()
 {
 	delete serialThread;
+	// delete serialThread_right;
+	// delete serialThread_left;
 	delete _xmlInterpreter;
 	delete rosThread_;
 }
@@ -27,10 +29,19 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 	port_ = _xmlInterpreter->getPort();
 	ip_ = _xmlInterpreter->getIP();
 
+	// udp
+	logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
+	laptopAddr_.sin_family = AF_INET;
+	laptopAddr_.sin_port = htons(55555);
+	laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45");
+
 	// Initialize MEP Class
 
 	// Start Receiver Threads
 	serialThread = new std::thread(&Exo_Plugin::serialFeed, this);
+	// serialThread_right = new std::thread(&Exo_Plugin::serialFeedRight, this);
+	// serialThread_left = new std::thread(&Exo_Plugin::serialFeedLeft, this);
+
 
 	// ROS2 Init
 	rclcpp::init(0, nullptr);
@@ -71,25 +82,38 @@ void Exo_Plugin::rosSpin()
 //===========================================================================
 // DATA OUTPUT
 //===========================================================================
+
+void Exo_Plugin::serial_write(int serial_fd, float torque, float prev_time)
+{
+	uint8_t startByte = 0xBB;
+	uint8_t write_buffer[9];
+
+	write_buffer[0] = startByte;
+	memcpy(write_buffer+1, &torque, sizeof(float));
+	memcpy(write_buffer+5, &prev_time, sizeof(float));
+	write(serial_fd, write_buffer, 9);
+}
+
 void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
-	uint8_t write_buffer[13];
-	uint8_t startByte = 0xBB; 
 	mtxData_.lock();
 	float torque_r = (float)dofTorque[0];
 	float torque_l = (float)dofTorque[1];
-	// float torque_l = torque_r; // change later to corresponding joint torque
-	// float torque_r = (float)data_[0];
-	// float torque_l = (float)data_[1];
-	float prev_time = (float)time; 
+	float prev_time_r = (float)time_r;
+	float prev_time_l = (float)time_l; 
 	mtxData_.unlock();
-	write_buffer[0] = startByte;
-	memcpy(write_buffer+1, &torque_r, sizeof(float));
-	memcpy(write_buffer+5, &torque_l, sizeof(float));
-	memcpy(write_buffer+9, &prev_time, sizeof(float));
-	write(serial_fd, write_buffer, 13);
-	// std::cout<<"torque output: "<<torque<<std::endl;
+
+	serial_write(serial_fd_right, torque_r, prev_time_r);
+	serial_write(serial_fd_left, torque_l, prev_time_l);
+
+	LogPacket pkt;
+	pkt.angle_r = (float)data_[0];
+	pkt.angle_l = (float)data_[1];
+	pkt.torque_r = (float)dofTorque[0];
+	pkt.torque_l = (float)dofTorque[1];
+	sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_));
 }
+
 
 // Unused
 void Exo_Plugin::setMuscleForce(const std::vector<double>& muscleForce){}
@@ -184,23 +208,9 @@ const double& Exo_Plugin::getTime()
 ////////////////////////////////////////////////////////
 // RECEIVER THREADS
 ////////////////////////////////////////////////////////
-void Exo_Plugin::serialFeed()
+void Exo_Plugin::serial_config(int serial_fd)
 {
-	double timeInitCpy; 
-	std::vector<std::string> rightMuscles(muscleName_.begin(), muscleName_.begin() + 3);
-	std::vector<std::string> leftMuscles(muscleName_.begin() + 3, muscleName_.begin() + 6);
-
-	// Serial Communcation 
-	//   Port
-	const char* serial_port = "/dev/ttyACM0"; // arduino serial port 
-	serial_fd = open(serial_port, O_RDWR); // open  port, read+write access
-
-	if (serial_fd<0){
-		std::cerr << "Failed to open serial port\n";
-        std::cerr << std::strerror(errno) <<"\n";
-	}
-	//  Configuration 
-    memset(&tty, 0, sizeof tty); // clear 
+	memset(&tty, 0, sizeof tty); // clear 
     tcgetattr(serial_fd, &tty); // get current settings
     cfsetispeed(&tty, B115200); //baud rate
     cfsetospeed(&tty, B115200);
@@ -213,63 +223,117 @@ void Exo_Plugin::serialFeed()
     tty.c_iflag = 0;
     tty.c_oflag = 0;
     tcsetattr(serial_fd, TCSANOW, &tty);
-	//  Init
-	MuxPacket   serial_data; 
-    uint8_t buffer[sizeof(MuxPacket)]; 
-    std::cout<<"Size of MuxPacket: "<<sizeof(MuxPacket)<<" Bytes"<<std::endl;
+}
+void Exo_Plugin::print_serial_input(MuxPacket serial_data, std::string side)
+{
+	std::cout<< side <<" Side -";
+	std::cout<< "angle: " << serial_data.angle;
+	std::cout<< ", gp: " << serial_data.gp;
+	std::cout<< ", speed: " << serial_data.speed ;
+	std::cout<< ", tilt: " << serial_data.tilt ;
+	std::cout<< ", time: " << serial_data.time ;
+	std::cout<< ", prev_time: " << serial_data.prev_time;
+	std::cout<< ", torque: "	<< serial_data.torque;
+	std::cout<< "	";
+}
 
+Exo_Plugin::MuxPacket Exo_Plugin::serial_read(int serial_fd, uint8_t* buffer, MuxPacket serial_data)
+{
+	// Read - Start Byte
+	uint8_t	startByte = 0; 
+	while (startByte != 0xAA && !threadStop_)
+	{
+		int n = read(serial_fd, &startByte,1);
+		if (n<=0) continue; 
+	}
+
+	// Read - Main Packet
+	int totalRead = 0;
+	while (totalRead < (int)sizeof(MuxPacket))
+	{
+		int n = read(serial_fd, buffer + totalRead, sizeof(MuxPacket) - totalRead);
+		if (n > 0) totalRead += n;
+	}
+	std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
+	return serial_data;
+}
+
+void Exo_Plugin::serialFeed()
+{
+	while (muscleName_.empty() && !threadStop_)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    
+    if (threadStop_) return;
+	double timeInitCpy; 
+	std::vector<std::string> rightMuscles(muscleName_.begin(), muscleName_.begin() + 3);
+	std::vector<std::string> leftMuscles(muscleName_.begin() + 3, muscleName_.begin() + 6);
+	
+	// Serial Communcation 
+	//   Port
+	const char* serial_port_right = "/dev/ttyACM0"; // arduino serial port 
+	serial_fd_right = open(serial_port_right, O_RDWR); // open  port, read+write access
+
+	if (serial_fd_right<0){
+		std::cerr << "Failed to open serial port for right hip ...\n";
+        std::cerr << std::strerror(errno) <<"\n";
+	}
+
+	const char* serial_port_left = "/dev/ttyACM1";
+	serial_fd_left = open(serial_port_left, O_RDWR);
+
+	if (serial_fd_left<0){
+		std::cerr << "Failed to open serial port for left hip ...\n";
+        std::cerr << std::strerror(errno) <<"\n";
+	}
+
+	//  Configuration 
+	serial_config(serial_fd_right);
+	serial_config(serial_fd_left);
+
+	//  Init
+	MuxPacket serial_data_right;
+	MuxPacket serial_data_left; 
+	
 	// Main Loop
 	while (!threadStop_)
 	{
-		// Read - Start Byte
-		uint8_t	startByte = 0; 
-		while (startByte != 0xAA && !threadStop_)
-		{
-			int n = read(serial_fd, &startByte,1);
-			if (n<=0) continue; 
-		}
+		serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
+		serial_data_left = serial_read(serial_fd_left, buffer_left, serial_data_left);
 
-		// Read - Main Packet
-        int totalRead = 0;
-        while (totalRead < (int)sizeof(MuxPacket))
-        {
-            int n = read(serial_fd, buffer + totalRead, sizeof(MuxPacket) - totalRead);
-            if (n > 0) totalRead += n;
-        }
-        std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
-		// std::cout<<"Pos:"<<serial_data.angle<<", Speed:"<<serial_data.speed<<", Tilt:"<<serial_data.tilt<<", GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", Torque:"<<serial_data.torque<<std::endl;
-		// std::cout<<"GP:"<<serial_data.gp<<", Time:"<<serial_data.time<<", Prev_Time:"<<serial_data.prev_time<<", deltaT:"<<serial_data.time - serial_data.prev_time<<std::endl;
-		std::cout<<"Right Leg - Angle:"<<serial_data.angle_r<<" GP:"<<serial_data.gp_r<<"	Left Leg - Angle:"<<serial_data.angle_l<<" GP:"<<serial_data.gp_l<<"	Walking Speed:"<<serial_data.speed<<", Terrain Angle:"<<serial_data.tilt<<"		Time: "<<serial_data.time<<" PrevTime:"<<serial_data.prev_time<<" 	TorqueR:"<<serial_data.torque_r<<", TorqueL:"<<serial_data.torque_l<<std::endl;
+		print_serial_input(serial_data_left,"Left");
+		print_serial_input(serial_data_right,"Right");
+		std::cout<<std::endl;
 
-		mtxTime_.lock();
+		mtxData_.lock();
 		timeStamp_ = rtb::getTime();
 		timeInitCpy = timeStamp_;
-		time = serial_data.time;
-		walking_velocity = serial_data.speed;
-		tilt_angle = serial_data.tilt; 
+		time_r = serial_data_right.time;
+		walking_velocity_r = serial_data_right.speed;
+		tilt_angle_r = serial_data_right.tilt; 
+		time_l = serial_data_left.time;
+		walking_velocity_l = serial_data_left.speed;
+		tilt_angle_l = serial_data_left.tilt;
 
 		// Right-side MEP
-		gait_phase_index_right = MEP_right.rad2idx(serial_data.gp_r);
-		MEP_right.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index_right,rightMuscles);
+		gait_phase_index_right = MEP_right.rad2idx(serial_data_right.gp);
+		MEP_right.calcMEP_RT(tilt_angle_r, walking_velocity_r,gait_phase_index_right,rightMuscles);
 		dataMEP_[0] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[0]));
 		dataMEP_[1] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[1]));
 		dataMEP_[2] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[2]));
 
-		// Left-side MEP
-		gait_phase_index_left = MEP_left.rad2idx(serial_data.gp_l);
-		MEP_left.calcMEP_RT(tilt_angle, walking_velocity,gait_phase_index_left,leftMuscles);
+		gait_phase_index_left = MEP_left.rad2idx(serial_data_left.gp);
+		MEP_left.calcMEP_RT(tilt_angle_l, walking_velocity_l,gait_phase_index_left,leftMuscles);
 		dataMEP_[3] = MEP_left.getMEP(gait_phase_index_left,MEP_left.getMEPName(leftMuscles[0]));
 		dataMEP_[4] = MEP_left.getMEP(gait_phase_index_left,MEP_left.getMEPName(leftMuscles[1]));
 		dataMEP_[5] = MEP_left.getMEP(gait_phase_index_left,MEP_left.getMEPName(leftMuscles[2]));	
 
-		mtxTime_.unlock(); 
-
-		mtxData_.lock();
-		data_ = {serial_data.angle_r, serial_data.angle_l};
+	
+		data_ = {serial_data_right.angle,serial_data_left.angle};
 		mtxData_.unlock();
 	}
 
-	close(serial_fd);
+	close(serial_fd_right);
+	close(serial_fd_left);
 }
 
 ////////////////////////////////////////////////////////
@@ -280,7 +344,10 @@ void Exo_Plugin::stop()
 	threadStop_ = true;
 
 	// Close Serial Port
-	close(serial_fd);
+	close(serial_fd_right);
+	close(serial_fd_left);
+
+	close(logSock_);
 
 	serialThread->join();
 
