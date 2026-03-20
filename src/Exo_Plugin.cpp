@@ -1,18 +1,14 @@
 #include "Exo_Plugin.h"
 
 // Constructor
-Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false),rosThread_(nullptr)
-{
-	// Init sockets to invalid (helps stop() on Linux/Windows)
-	// torqueSock_ = INVALID_SOCKET;
-}
+Exo_Plugin::Exo_Plugin() : record_(false), outDirectory_("output"), threadStop_(false),rosThread_(nullptr){}
 
 // Destructor
 Exo_Plugin::~Exo_Plugin()
 {
 	delete serialThread;
-	// delete serialThread_right;
-	// delete serialThread_left;
+	delete serialThreadRight;
+	delete serialThreadLeft;
 	delete _xmlInterpreter;
 	delete rosThread_;
 }
@@ -29,19 +25,15 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 	port_ = _xmlInterpreter->getPort();
 	ip_ = _xmlInterpreter->getIP();
 
-	// udp
+	// UDP
 	logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
 	laptopAddr_.sin_family = AF_INET;
 	laptopAddr_.sin_port = htons(55555);
 	laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45");
 
-	// Initialize MEP Class
-
 	// Start Receiver Threads
-	serialThread = new std::thread(&Exo_Plugin::serialFeed, this);
-	// serialThread_right = new std::thread(&Exo_Plugin::serialFeedRight, this);
-	// serialThread_left = new std::thread(&Exo_Plugin::serialFeedLeft, this);
-
+	serialThreadRight = new std::thread(&Exo_Plugin::serialFeedRight, this);
+	serialThreadLeft = new std::thread(&Exo_Plugin::serialFeedLeft, this);
 
 	// ROS2 Init
 	rclcpp::init(0, nullptr);
@@ -210,6 +202,7 @@ const double& Exo_Plugin::getTime()
 ////////////////////////////////////////////////////////
 void Exo_Plugin::serial_config(int serial_fd)
 {
+	struct termios tty; 
 	memset(&tty, 0, sizeof tty); // clear 
     tcgetattr(serial_fd, &tty); // get current settings
     cfsetispeed(&tty, B115200); //baud rate
@@ -227,13 +220,14 @@ void Exo_Plugin::serial_config(int serial_fd)
 void Exo_Plugin::print_serial_input(MuxPacket serial_data, std::string side)
 {
 	std::cout<< side <<" Side -";
-	std::cout<< "angle: " << serial_data.angle;
-	std::cout<< ", gp: " << serial_data.gp;
-	std::cout<< ", speed: " << serial_data.speed ;
-	std::cout<< ", tilt: " << serial_data.tilt ;
+	// std::cout<< "angle: " << serial_data.angle;
+	// std::cout<< ", gp: " << serial_data.gp;
+	// std::cout<< ", speed: " << serial_data.speed ;
+	// std::cout<< ", tilt: " << serial_data.tilt ;
 	std::cout<< ", time: " << serial_data.time ;
 	std::cout<< ", prev_time: " << serial_data.prev_time;
-	std::cout<< ", torque: "	<< serial_data.torque;
+	std::cout<< ", deltaT: " << serial_data.time-serial_data.prev_time;
+	// std::cout<< ", torque: "	<< serial_data.torque;
 	std::cout<< "	";
 }
 
@@ -258,7 +252,7 @@ Exo_Plugin::MuxPacket Exo_Plugin::serial_read(int serial_fd, uint8_t* buffer, Mu
 	return serial_data;
 }
 
-void Exo_Plugin::serialFeed()
+void Exo_Plugin::serialFeedRight()
 {
 	while (muscleName_.empty() && !threadStop_)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -266,7 +260,6 @@ void Exo_Plugin::serialFeed()
     if (threadStop_) return;
 	double timeInitCpy; 
 	std::vector<std::string> rightMuscles(muscleName_.begin(), muscleName_.begin() + 3);
-	std::vector<std::string> leftMuscles(muscleName_.begin() + 3, muscleName_.begin() + 6);
 	
 	// Serial Communcation 
 	//   Port
@@ -278,6 +271,52 @@ void Exo_Plugin::serialFeed()
         std::cerr << std::strerror(errno) <<"\n";
 	}
 
+	//  Configuration 
+	serial_config(serial_fd_right);
+
+	//  Init
+	MuxPacket serial_data_right;
+	
+	// Main Loop
+	while (!threadStop_)
+	{
+		serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
+
+		print_serial_input(serial_data_right,"Right");
+		std::cout<<std::endl;
+
+		mtxData_.lock();
+		time_r = serial_data_right.time;
+		walking_velocity_r = serial_data_right.speed;
+		tilt_angle_r = serial_data_right.tilt; 
+
+		// Right-side MEP
+		gait_phase_index_right = MEP_right.rad2idx(serial_data_right.gp);
+		MEP_right.calcMEP_RT(tilt_angle_r, walking_velocity_r,gait_phase_index_right,rightMuscles);
+		dataMEP_[0] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[0]));
+		dataMEP_[1] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[1]));
+		dataMEP_[2] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[2]));
+
+		// data_ = {serial_data_right.angle,0};
+		data_[0] = serial_data_right.angle;
+		mtxData_.unlock();
+	}
+
+	close(serial_fd_right);
+}
+
+void Exo_Plugin::serialFeedLeft()
+{
+	while (muscleName_.empty() && !threadStop_)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    
+    if (threadStop_) return;
+	double timeInitCpy; 
+
+	std::vector<std::string> leftMuscles(muscleName_.begin() + 3, muscleName_.begin() + 6);
+	
+	// Serial Communcation 
+	//   Port
 	const char* serial_port_left = "/dev/ttyACM1";
 	serial_fd_left = open(serial_port_left, O_RDWR);
 
@@ -287,39 +326,25 @@ void Exo_Plugin::serialFeed()
 	}
 
 	//  Configuration 
-	serial_config(serial_fd_right);
 	serial_config(serial_fd_left);
 
 	//  Init
-	MuxPacket serial_data_right;
 	MuxPacket serial_data_left; 
 	
 	// Main Loop
 	while (!threadStop_)
 	{
-		serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
 		serial_data_left = serial_read(serial_fd_left, buffer_left, serial_data_left);
 
 		print_serial_input(serial_data_left,"Left");
-		print_serial_input(serial_data_right,"Right");
 		std::cout<<std::endl;
 
 		mtxData_.lock();
 		timeStamp_ = rtb::getTime();
 		timeInitCpy = timeStamp_;
-		time_r = serial_data_right.time;
-		walking_velocity_r = serial_data_right.speed;
-		tilt_angle_r = serial_data_right.tilt; 
 		time_l = serial_data_left.time;
 		walking_velocity_l = serial_data_left.speed;
 		tilt_angle_l = serial_data_left.tilt;
-
-		// Right-side MEP
-		gait_phase_index_right = MEP_right.rad2idx(serial_data_right.gp);
-		MEP_right.calcMEP_RT(tilt_angle_r, walking_velocity_r,gait_phase_index_right,rightMuscles);
-		dataMEP_[0] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[0]));
-		dataMEP_[1] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[1]));
-		dataMEP_[2] = MEP_right.getMEP(gait_phase_index_right,MEP_right.getMEPName(rightMuscles[2]));
 
 		gait_phase_index_left = MEP_left.rad2idx(serial_data_left.gp);
 		MEP_left.calcMEP_RT(tilt_angle_l, walking_velocity_l,gait_phase_index_left,leftMuscles);
@@ -327,12 +352,11 @@ void Exo_Plugin::serialFeed()
 		dataMEP_[4] = MEP_left.getMEP(gait_phase_index_left,MEP_left.getMEPName(leftMuscles[1]));
 		dataMEP_[5] = MEP_left.getMEP(gait_phase_index_left,MEP_left.getMEPName(leftMuscles[2]));	
 
-	
-		data_ = {serial_data_right.angle,serial_data_left.angle};
+		// data_ = {serial_data_left.angle,0};
+		data_[1] = serial_data_left.angle;
 		mtxData_.unlock();
 	}
 
-	close(serial_fd_right);
 	close(serial_fd_left);
 }
 
@@ -349,11 +373,11 @@ void Exo_Plugin::stop()
 
 	close(logSock_);
 
-	serialThread->join();
+	serialThreadLeft->join();
+	serialThreadRight->join();
 
 	rclcpp::shutdown();
     if (rosThread_) rosThread_->join();
-
 }
 
 /////////////////////////////////////////////////////////////

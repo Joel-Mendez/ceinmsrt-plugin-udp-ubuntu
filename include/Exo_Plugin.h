@@ -94,11 +94,11 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 		int serial_fd_right; 
 		int serial_fd_left;
 		void serial_config(int serial_fd);
-		struct termios tty; 
-		void serialFeed(); // listening for joint angles
-		// void serialFeedLeft();
-		std::thread* serialThread; 
-		// std::thread* serialThread_left;
+		void serialFeedRight();
+		void serialFeedLeft();
+		std::thread* serialThread;
+		std::thread* serialThreadLeft; 
+		std::thread* serialThreadRight;
 		bool threadStop_; 
 
 		// UDP Streaming
@@ -108,7 +108,7 @@ class  Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 
 		// Received Data  
 		//	Raw Data
-		std::vector<double> data_;			// joint angles
+		std::vector<double> data_ {0, 0};			// joint angles
 		std::vector<double> dataTorqueID_ = {0, 0};	// set manually for hip only model...inverse dynamics
 		std::vector<double> dataEMG_ {.0107799, .0241375, .0112553, 0, 0, 0};		// emg signals
 		std::vector<double> dataMEP_ {0, 0, 0, 0, 0, 0};
