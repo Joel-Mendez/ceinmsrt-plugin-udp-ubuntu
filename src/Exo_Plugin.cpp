@@ -204,6 +204,8 @@ void Exo_Plugin::serial_config(int serial_fd)
     tty.c_lflag = 0;
     tty.c_iflag = 0;
     tty.c_oflag = 0;
+	tty.c_cc[VMIN] =sizeof(MuxPacket);
+	tty.c_cc[VTIME] = 1;
     tcsetattr(serial_fd, TCSANOW, &tty);
 }
 
@@ -236,7 +238,7 @@ Exo_Plugin::MuxPacket Exo_Plugin::serial_read(int serial_fd, uint8_t* buffer, Mu
 void Exo_Plugin::serialFeedRight()
 {
     while (muscleName_.empty() && !threadStop_) {
-        struct timespec ts = {0, 100000000}; // 100 ms
+        struct timespec ts = {0, 100000}; // 100 ms
         nanosleep(&ts, nullptr);
     }
     if (threadStop_) return;
@@ -276,7 +278,7 @@ void Exo_Plugin::serialFeedRight()
 void Exo_Plugin::serialFeedLeft()
 {
     while (muscleName_.empty() && !threadStop_) {
-        struct timespec ts = {0, 100000000};
+        struct timespec ts = {0, 100000};
         nanosleep(&ts, nullptr);
     }
     if (threadStop_) return;
