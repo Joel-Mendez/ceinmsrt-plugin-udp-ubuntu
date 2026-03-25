@@ -101,7 +101,7 @@ protected:
     // UDP
     int logSock_;
     struct sockaddr_in laptopAddr_;
-    struct LogPacket { float angle_r, angle_l, torque_r, torque_l; };
+    struct LogPacket { float angle_r, angle_l, torque_r, torque_l, gp_r, gp_l; };
 
     // Data
     std::vector<double> data_           {0, 0};

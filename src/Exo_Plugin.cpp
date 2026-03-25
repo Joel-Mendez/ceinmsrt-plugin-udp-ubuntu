@@ -111,6 +111,10 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     pkt.angle_l  = (float)data_[1];
     pkt.torque_r = (float)dofTorque[0];
     pkt.torque_l = (float)dofTorque[1];
+    pkt.gp_r = (float)gait_phase_index_right;
+    pkt.gp_l = (float)gait_phase_index_left;
+    // pkt.vel_r = (float)walking_velocity_r;
+    // pkt.vel_l = (float)walking_velocity_l;
     sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_));
 }
 
