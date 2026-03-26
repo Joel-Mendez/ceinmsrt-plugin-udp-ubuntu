@@ -36,6 +36,9 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     port_ = _xmlInterpreter->getPort();
     ip_   = _xmlInterpreter->getIP();
 
+    //Logging
+    logFile.open("/home/swag/Desktop/ceinms_log.csv");
+
     // UDP socket
     logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
     laptopAddr_.sin_family      = AF_INET;
@@ -103,9 +106,23 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float prev_time_l = (float)time_l;
     pthread_mutex_unlock(&mtxData_);
 
+    // Serial 
     serial_write(serial_fd_right, torque_r, prev_time_r);
     serial_write(serial_fd_left,  torque_l, prev_time_l);
 
+    // Logging 
+    logFile << time_r << ","
+            << time_l << ","
+            << data_[0] << ","
+            << data_[1] << ","
+            << dofTorque[0] << ","
+            << dofTorque[1] << ","
+            << gait_phase_index_right << ","
+            << gait_phase_index_left << ","
+            << walking_velocity_r << ","
+            << walking_velocity_l << std::endl;
+
+    // UDP
     LogPacket pkt;
     pkt.angle_r  = (float)data_[0];
     pkt.angle_l  = (float)data_[1];
@@ -116,6 +133,7 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     // pkt.vel_r = (float)walking_velocity_r;
     // pkt.vel_l = (float)walking_velocity_l;
     sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_));
+
 }
 
 void Exo_Plugin::setMuscleForce(const std::vector<double>&) {}
@@ -333,6 +351,8 @@ void Exo_Plugin::stop()
 
     pthread_join(serialThreadLeft_,  nullptr);
     pthread_join(serialThreadRight_, nullptr);
+
+    logFile.close();
 
     rclcpp::shutdown();
     pthread_join(rosThread_, nullptr);

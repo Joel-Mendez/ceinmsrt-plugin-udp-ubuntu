@@ -6,6 +6,7 @@
 #include <map>
 #include <cstring>
 #include <iostream>
+#include <fstream>
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -129,7 +130,8 @@ protected:
     std::vector<std::string> dofName_, muscleName_;
     std::vector<std::string> rightMuscles, leftMuscles;
     bool record_;
-
+    std::ofstream logFile; 
+    
     // ROS
     rclcpp::Node::SharedPtr rosNode_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr classifierSub_;
