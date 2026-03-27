@@ -343,7 +343,7 @@ void Exo_Plugin::serialFeedRight()
         pthread_mutex_unlock(&mtxData_);
 
         pthread_mutex_lock(&mtxTime_);
-        rtb::getTime(); // sync point with CEINMS control cycle — result discarded
+        timeStamp_ = rtb::getTime();
         pthread_mutex_unlock(&mtxTime_);
     }
 }
@@ -386,7 +386,7 @@ void Exo_Plugin::serialFeedLeft()
         pthread_mutex_unlock(&mtxData_);
 
         pthread_mutex_lock(&mtxTime_);
-        timeStamp_ = rtb::getTime();
+        rtb::getTime(); // sync point with CEINMS control cycle — result discarded
         pthread_mutex_unlock(&mtxTime_);
     }
 }
