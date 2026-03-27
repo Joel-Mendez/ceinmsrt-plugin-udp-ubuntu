@@ -107,7 +107,7 @@ protected:
     // Data
     std::vector<double> data_           {0, 0};
     std::vector<double> dataTorqueID_   {0, 0};
-    std::vector<double> dataEMG_        {.0107799, .0241375, .0112553, 0, 0, 0};
+    std::vector<double> dataEMG_        {0, 0, 0, 0, 0, 0};
     std::vector<double> dataMEP_        {0, 0, 0, 0, 0, 0};
     float time_r, time_l;
 

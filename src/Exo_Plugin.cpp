@@ -99,53 +99,66 @@ void Exo_Plugin::serial_write(int serial_fd, float torque, float prev_time)
 
 void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
+    float snap_time_r, snap_time_l;
+    float snap_angle_r, snap_angle_l;
+    float snap_gp_r, snap_gp_l;
+    float snap_vel_r, snap_vel_l;
+    double snap_mep[6];
+
     pthread_mutex_lock(&mtxData_);
-    float torque_r    = (float)dofTorque[0];
-    float torque_l    = (float)dofTorque[1];
-    float prev_time_r = (float)time_r;
-    float prev_time_l = (float)time_l;
+    snap_time_r  = time_r;
+    snap_time_l  = time_l;
+    snap_angle_r = (float)data_[0];
+    snap_angle_l = (float)data_[1];
+    snap_gp_r    = gait_phase_index_right;
+    snap_gp_l    = gait_phase_index_left;
+    snap_vel_r   = walking_velocity_r;
+    snap_vel_l   = walking_velocity_l;
+    for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
 
-    // Serial 
-    serial_write(serial_fd_right, torque_r, prev_time_r);
-    serial_write(serial_fd_left,  torque_l, prev_time_l);
+    float torque_r = (float)dofTorque[0];
+    float torque_l = (float)dofTorque[1];
 
-    // Logging 
-    logFile << time_r << ","
-            << time_l << ","
-            << data_[0] << ","
-            << data_[1] << ","
-            << dofTorque[0] << ","
-            << dofTorque[1] << ","
-            << gait_phase_index_right << ","
-            << gait_phase_index_left << ","
-            << walking_velocity_r << ","
-            << walking_velocity_l << ","
-            << dataMEP_[0] << ","
-            << dataMEP_[1] << ","
-            << dataMEP_[2] << ","
-            << dataMEP_[3] << ","
-            << dataMEP_[4] << ","
-            << dataMEP_[5] << std::endl;
+    // Serial
+    serial_write(serial_fd_right, torque_r, snap_time_r);
+    serial_write(serial_fd_left,  torque_l, snap_time_l);
+
+    // Logging
+    logFile << snap_time_r << ","
+            << snap_time_l << ","
+            << snap_angle_r << ","
+            << snap_angle_l << ","
+            << torque_r << ","
+            << torque_l << ","
+            << snap_gp_r << ","
+            << snap_gp_l << ","
+            << snap_vel_r << ","
+            << snap_vel_l << ","
+            << snap_mep[0] << ","
+            << snap_mep[1] << ","
+            << snap_mep[2] << ","
+            << snap_mep[3] << ","
+            << snap_mep[4] << ","
+            << snap_mep[5] << std::endl;
 
     // UDP
     LogPacket pkt;
-    pkt.angle_r  = (float)data_[0];
-    pkt.angle_l  = (float)data_[1];
-    pkt.torque_r = (float)dofTorque[0];
-    pkt.torque_l = (float)dofTorque[1];
-    pkt.gp_r = (float)gait_phase_index_right;
-    pkt.gp_l = (float)gait_phase_index_left;
-    pkt.vel_r = (float)walking_velocity_r;
-    pkt.vel_l = (float)walking_velocity_l;
-    pkt.mep0 = dataMEP_[0];
-    pkt.mep1 = dataMEP_[1];
-    pkt.mep2 = dataMEP_[2];
-    pkt.mep3 = dataMEP_[3];
-    pkt.mep4 = dataMEP_[4];
-    pkt.mep5 = dataMEP_[5];
+    pkt.angle_r  = snap_angle_r;
+    pkt.angle_l  = snap_angle_l;
+    pkt.torque_r = torque_r;
+    pkt.torque_l = torque_l;
+    pkt.gp_r     = snap_gp_r;
+    pkt.gp_l     = snap_gp_l;
+    pkt.vel_r    = snap_vel_r;
+    pkt.vel_l    = snap_vel_l;
+    pkt.mep0     = (float)snap_mep[0];
+    pkt.mep1     = (float)snap_mep[1];
+    pkt.mep2     = (float)snap_mep[2];
+    pkt.mep3     = (float)snap_mep[3];
+    pkt.mep4     = (float)snap_mep[4];
+    pkt.mep5     = (float)snap_mep[5];
     sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_));
-
 }
 
 void Exo_Plugin::setMuscleForce(const std::vector<double>&) {}
