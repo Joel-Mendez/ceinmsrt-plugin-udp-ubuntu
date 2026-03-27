@@ -208,9 +208,9 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
             dataEMGMap_[name] = 0.0;
 
     std::vector<double> dataSafe;
-    pthread_mutex_lock(&mtxDataEMG_);
+    pthread_mutex_lock(&mtxData_);
     dataSafe = dataMEP_;
-    pthread_mutex_unlock(&mtxDataEMG_);
+    pthread_mutex_unlock(&mtxData_);
 
     for (size_t i = 0; i < muscleName_.size() && i < dataSafe.size(); i++)
         dataEMGMap_[muscleName_[i]] = dataSafe[i];
