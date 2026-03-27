@@ -79,7 +79,7 @@ protected:
     int serial_fd_right, serial_fd_left;
     void serial_config(int serial_fd);
 
-    // Thread entry-point trampolines (pthreads requires a plain C function pointer)
+    // pthreads
     static void* serialFeedRightEntry(void* arg) {
         static_cast<Exo_Plugin*>(arg)->serialFeedRight(); return nullptr;
     }
@@ -102,7 +102,7 @@ protected:
     // UDP
     int logSock_;
     struct sockaddr_in laptopAddr_;
-    struct LogPacket { float angle_r, angle_l, torque_r, torque_l, gp_r, gp_l; };
+    struct LogPacket { float angle_r, angle_l, torque_r, torque_l, gp_r, gp_l, vel_r, vel_l, mep0, mep1, mep2, mep3, mep4, mep5; };
 
     // Data
     std::vector<double> data_           {0, 0};

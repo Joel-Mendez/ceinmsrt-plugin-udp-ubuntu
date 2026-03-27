@@ -120,7 +120,13 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << gait_phase_index_right << ","
             << gait_phase_index_left << ","
             << walking_velocity_r << ","
-            << walking_velocity_l << std::endl;
+            << walking_velocity_l << ","
+            << dataMEP_[0] << ","
+            << dataMEP_[1] << ","
+            << dataMEP_[2] << ","
+            << dataMEP_[3] << ","
+            << dataMEP_[4] << ","
+            << dataMEP_[5] << std::endl;
 
     // UDP
     LogPacket pkt;
@@ -130,8 +136,14 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     pkt.torque_l = (float)dofTorque[1];
     pkt.gp_r = (float)gait_phase_index_right;
     pkt.gp_l = (float)gait_phase_index_left;
-    // pkt.vel_r = (float)walking_velocity_r;
-    // pkt.vel_l = (float)walking_velocity_l;
+    pkt.vel_r = (float)walking_velocity_r;
+    pkt.vel_l = (float)walking_velocity_l;
+    pkt.mep0 = dataMEP_[0];
+    pkt.mep1 = dataMEP_[1];
+    pkt.mep2 = dataMEP_[2];
+    pkt.mep3 = dataMEP_[3];
+    pkt.mep4 = dataMEP_[4];
+    pkt.mep5 = dataMEP_[5];
     sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_));
 
 }
