@@ -45,10 +45,29 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     laptopAddr_.sin_port        = htons(55555); //Change to retrieve from xml
     laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45"); // change to retrieve from xml
 
-    // Launch serial threads with pthread_create
-    //   Note: we pass 'this' as the arg so the trampoline can call the member function
-    pthread_create(&serialThreadRight_, nullptr, serialFeedRightEntry, this);
-    pthread_create(&serialThreadLeft_,  nullptr, serialFeedLeftEntry,  this);
+    // Launch serial threads with SCHED_FIFO real-time scheduling.
+    // Requires CAP_SYS_NICE (run as root or set in /etc/security/limits.conf).
+    auto launch_rt_thread = [](pthread_t* t, void*(*fn)(void*), void* arg, int prio, int core) {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
+        pthread_attr_setschedpolicy(&attr, SCHED_FIFO);
+        sched_param param{};
+        param.sched_priority = prio;
+        pthread_attr_setschedparam(&attr, &param);
+        cpu_set_t cpuset;
+        CPU_ZERO(&cpuset);
+        CPU_SET(core, &cpuset);
+        pthread_attr_setaffinity_np(&attr, sizeof(cpu_set_t), &cpuset);
+        int rc = pthread_create(t, &attr, fn, arg);
+        pthread_attr_destroy(&attr);
+        return rc;
+    };
+
+    if (launch_rt_thread(&serialThreadRight_, serialFeedRightEntry, this, 80, 1) != 0)
+        std::cerr << "serialFeedRight: failed to create RT thread (need root or CAP_SYS_NICE)\n";
+    if (launch_rt_thread(&serialThreadLeft_,  serialFeedLeftEntry,  this, 80, 2) != 0)
+        std::cerr << "serialFeedLeft: failed to create RT thread (need root or CAP_SYS_NICE)\n";
 
     // ROS2
     rclcpp::init(0, nullptr);

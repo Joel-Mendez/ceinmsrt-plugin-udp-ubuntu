@@ -14,6 +14,7 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <pthread.h>       // replaces <thread> and <mutex>
+#include <sched.h>
 
 typedef int SOCKET;
 #ifndef INVALID_SOCKET
