@@ -42,8 +42,8 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     // UDP socket
     logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
     laptopAddr_.sin_family      = AF_INET;
-    laptopAddr_.sin_port        = htons(55555);
-    laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45");
+    laptopAddr_.sin_port        = htons(55555); //Change to retrieve from xml
+    laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45"); // change to retrieve from xml
 
     // Launch serial threads with pthread_create
     //   Note: we pass 'this' as the arg so the trampoline can call the member function
