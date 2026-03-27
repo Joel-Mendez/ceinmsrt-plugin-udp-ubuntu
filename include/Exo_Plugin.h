@@ -70,7 +70,7 @@ protected:
     float gait_phase_index_right, gait_phase_index_left;
 
     // Serial
-    struct MuxPacket { float angle, gp, speed, tilt, time, prev_time, torque; };
+    struct MuxPacket { float angle = 0, gp = 0, speed = 0, tilt = 0, time = 0, prev_time = 0, torque = 0; };
     uint8_t buffer_right[sizeof(MuxPacket)];
     uint8_t buffer_left[sizeof(MuxPacket)];
     void serial_write(int serial_fd, float torque, float prev_time);
