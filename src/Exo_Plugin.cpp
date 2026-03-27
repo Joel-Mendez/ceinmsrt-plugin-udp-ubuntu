@@ -306,7 +306,6 @@ void Exo_Plugin::serialFeedRight()
         data_[0] = serial_data_right.angle;
         pthread_mutex_unlock(&mtxData_);
     }
-    close(serial_fd_right);
 }
 
 void Exo_Plugin::serialFeedLeft()
@@ -347,7 +346,6 @@ void Exo_Plugin::serialFeedLeft()
         data_[1] = serial_data_left.angle;
         pthread_mutex_unlock(&mtxData_);
     }
-    close(serial_fd_left);
 }
 
 //===========================================================================
@@ -357,12 +355,12 @@ void Exo_Plugin::stop()
 {
     threadStop_ = true;
 
+    pthread_join(serialThreadRight_, nullptr);
+    pthread_join(serialThreadLeft_,  nullptr);
+
     close(serial_fd_right);
     close(serial_fd_left);
     close(logSock_);
-
-    pthread_join(serialThreadLeft_,  nullptr);
-    pthread_join(serialThreadRight_, nullptr);
 
     logFile.close();
 
