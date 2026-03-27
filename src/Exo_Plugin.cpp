@@ -250,9 +250,7 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
 
 const double& Exo_Plugin::getTime()
 {
-    pthread_mutex_lock(&mtxTime_);
-    timeNow_ = timeStamp_;
-    pthread_mutex_unlock(&mtxTime_);
+    timeNow_ = rtb::getTime();
     return timeNow_;
 }
 
@@ -342,9 +340,6 @@ void Exo_Plugin::serialFeedRight()
         data_[0] = serial_data_right.angle;
         pthread_mutex_unlock(&mtxData_);
 
-        pthread_mutex_lock(&mtxTime_);
-        timeStamp_ = rtb::getTime();
-        pthread_mutex_unlock(&mtxTime_);
     }
 }
 
@@ -385,9 +380,6 @@ void Exo_Plugin::serialFeedLeft()
         data_[1] = serial_data_left.angle;
         pthread_mutex_unlock(&mtxData_);
 
-        pthread_mutex_lock(&mtxTime_);
-        rtb::getTime(); // sync point with CEINMS control cycle — result discarded
-        pthread_mutex_unlock(&mtxTime_);
     }
 }
 
