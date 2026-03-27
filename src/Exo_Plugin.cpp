@@ -64,11 +64,11 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
         return rc;
     };
 
-    if (launch_rt_thread(&serialThreadRight_, serialFeedRightEntry, this, 80, 1) != 0) {
+    if (launch_rt_thread(&serialThreadRight_, serialFeedRightEntry, this, 80, 2) != 0) {
         std::cerr << "serialFeedRight: RT thread failed (need root or CAP_SYS_NICE), falling back to default scheduling\n";
         pthread_create(&serialThreadRight_, nullptr, serialFeedRightEntry, this);
     }
-    if (launch_rt_thread(&serialThreadLeft_,  serialFeedLeftEntry,  this, 80, 2) != 0) {
+    if (launch_rt_thread(&serialThreadLeft_,  serialFeedLeftEntry,  this, 80, 1) != 0) {
         std::cerr << "serialFeedLeft: RT thread failed (need root or CAP_SYS_NICE), falling back to default scheduling\n";
         pthread_create(&serialThreadLeft_, nullptr, serialFeedLeftEntry, this);
     }
