@@ -326,8 +326,8 @@ void Exo_Plugin::serialFeedRight()
     MuxPacket serial_data_right;
     while (!threadStop_) {
         serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
-        print_serial_input(serial_data_right, "Right");
-        std::cout << std::endl;
+        // print_serial_input(serial_data_right, "Right");
+        // std::cout << std::endl;
 
         pthread_mutex_lock(&mtxData_);
         time_r              = serial_data_right.time;
@@ -367,8 +367,8 @@ void Exo_Plugin::serialFeedLeft()
     MuxPacket serial_data_left;
     while (!threadStop_) {
         serial_data_left = serial_read(serial_fd_left, buffer_left, serial_data_left);
-        print_serial_input(serial_data_left, "Left");
-        std::cout << std::endl;
+        // print_serial_input(serial_data_left, "Left");
+        // std::cout << std::endl;
 
         pthread_mutex_lock(&mtxData_);
         time_l              = serial_data_left.time;
