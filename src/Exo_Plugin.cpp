@@ -319,9 +319,7 @@ void Exo_Plugin::serialFeedRight()
         data_[0] = serial_data_right.angle;
         pthread_mutex_unlock(&mtxData_);
 
-        pthread_mutex_lock(&mtxTime_);
-        timeStamp_ = rtb::getTime();
-        pthread_mutex_unlock(&mtxTime_);
+        rtb::getTime(); // pacing — keeps loop timing consistent
     }
 }
 
@@ -361,6 +359,10 @@ void Exo_Plugin::serialFeedLeft()
         dataMEP_[5] = MEP_left.getMEP(gait_phase_index_left, MEP_left.getMEPName(leftMuscles[2]));
         data_[1] = serial_data_left.angle;
         pthread_mutex_unlock(&mtxData_);
+
+        pthread_mutex_lock(&mtxTime_);
+        timeStamp_ = rtb::getTime();
+        pthread_mutex_unlock(&mtxTime_);
     }
 }
 
