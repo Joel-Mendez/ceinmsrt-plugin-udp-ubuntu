@@ -115,7 +115,7 @@ protected:
     std::map<std::string, double> dataAngle_;
     std::map<std::string, double> dataTorque_;
     std::map<std::string, double> dataEMGMap_;
-    double timeStamp_, timeNow_;
+    double timeStamp_ = 0.01, timeNow_ = 0.01;
 
     // pthread mutexes (replaces std::mutex)
     pthread_mutex_t mtxTime_;

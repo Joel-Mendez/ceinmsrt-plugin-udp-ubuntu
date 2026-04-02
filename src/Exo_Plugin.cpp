@@ -251,7 +251,7 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
 const double& Exo_Plugin::getTime()
 {
     pthread_mutex_lock(&mtxTime_);
-    timeNow_ = rtb::getTime();
+    timeNow_ = timeStamp_;
     pthread_mutex_unlock(&mtxTime_);
     return timeNow_;
 }
@@ -274,9 +274,9 @@ void Exo_Plugin::serial_config(int serial_fd)
     tty.c_lflag = 0;
     tty.c_iflag = 0;
     tty.c_oflag = 0;
-	tty.c_cc[VMIN] =sizeof(MuxPacket);
-	tty.c_cc[VTIME] = 1;
-    tcsetattr(serial_fd, TCSANOW, &tty);
+    tty.c_cc[VMIN]  = 1;
+    tty.c_cc[VTIME] = 0;
+    tcsetattr(serial_fd, TCSAFLUSH, &tty);
 }
 
 void Exo_Plugin::print_serial_input(MuxPacket serial_data, std::string side)
@@ -325,6 +325,7 @@ void Exo_Plugin::serialFeedRight()
 
     MuxPacket serial_data_right;
     while (!threadStop_) {
+        // tcflush(serial_fd_right, TCIOFLUSH);
         serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
         // print_serial_input(serial_data_right, "Right");
         // std::cout << std::endl;
@@ -385,6 +386,8 @@ void Exo_Plugin::serialFeedLeft()
         pthread_mutex_unlock(&mtxData_);
 
         pthread_mutex_lock(&mtxTime_);
+        timeStamp_ = rtb::getTime();
+        // timeStamp_ = timeStamp_ + .01;
         pthread_mutex_unlock(&mtxTime_);
     }
 }
