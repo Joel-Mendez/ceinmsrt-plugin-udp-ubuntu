@@ -42,8 +42,8 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     // UDP socket
     logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
     laptopAddr_.sin_family      = AF_INET;
-    laptopAddr_.sin_port        = htons(55555); //Change to retrieve from xml
-    laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45"); // change to retrieve from xml
+    laptopAddr_.sin_port        = htons(55555);
+    laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45");
 
     // Launch serial threads with SCHED_FIFO real-time scheduling.
     // Requires CAP_SYS_NICE (run as root or set in /etc/security/limits.conf).
@@ -308,7 +308,7 @@ Exo_Plugin::MuxPacket Exo_Plugin::serial_read(int serial_fd, uint8_t* buffer, Mu
 void Exo_Plugin::serialFeedRight()
 {
     while (muscleName_.empty() && !threadStop_) {
-        struct timespec ts = {0, 100000}; // 100 ms
+        struct timespec ts = {0, 100000}; // 100 us poll interval waiting for muscleName_
         nanosleep(&ts, nullptr);
     }
     if (threadStop_) return;
