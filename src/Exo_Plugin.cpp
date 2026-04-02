@@ -163,7 +163,7 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << snap_mep[2] << ","
             << snap_mep[3] << ","
             << snap_mep[4] << ","
-            << snap_mep[5] << std::endl;
+            << snap_mep[5] << "\n";
 
     // UDP
     LogPacket pkt;
