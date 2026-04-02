@@ -324,9 +324,20 @@ void Exo_Plugin::serialFeedRight()
     serial_config(serial_fd_right);
 
     MuxPacket serial_data_right;
+    double wall_prev_right = 0.0;
     while (!threadStop_) {
         // tcflush(serial_fd_right, TCIOFLUSH);
         serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
+        double wall_now_right = rtb::getTime();
+        float mcu_gap_right = serial_data_right.time - serial_data_right.prev_time;
+        if (wall_prev_right > 0.0) {
+            double wall_gap = wall_now_right - wall_prev_right;
+            if (mcu_gap_right > 0.012f)
+                std::cerr << "[Right] Missed packet, MCU gap: " << mcu_gap_right * 1000.0f << " ms\n";
+            if (mcu_gap_right > 0.0f && wall_gap < 0.5 * mcu_gap_right)
+                std::cerr << "[Right] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_right * 1000.0f << " ms\n";
+        }
+        wall_prev_right = wall_now_right;
         // print_serial_input(serial_data_right, "Right");
         // std::cout << std::endl;
 
@@ -367,8 +378,19 @@ void Exo_Plugin::serialFeedLeft()
     serial_config(serial_fd_left);
 
     MuxPacket serial_data_left;
+    double wall_prev_left = 0.0;
     while (!threadStop_) {
         serial_data_left = serial_read(serial_fd_left, buffer_left, serial_data_left);
+        double wall_now_left = rtb::getTime();
+        float mcu_gap_left = serial_data_left.time - serial_data_left.prev_time;
+        if (wall_prev_left > 0.0) {
+            double wall_gap = wall_now_left - wall_prev_left;
+            if (mcu_gap_left > 0.012f)
+                std::cerr << "[Left] Missed packet, MCU gap: " << mcu_gap_left * 1000.0f << " ms\n";
+            if (mcu_gap_left > 0.0f && wall_gap < 0.5 * mcu_gap_left)
+                std::cerr << "[Left] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_left * 1000.0f << " ms\n";
+        }
+        wall_prev_left = wall_now_left;
         // print_serial_input(serial_data_left, "Left");
         // std::cout << std::endl;
 
