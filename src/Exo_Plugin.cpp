@@ -37,7 +37,7 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     ip_   = _xmlInterpreter->getIP();
 
     //Logging
-    logFile.open("/home/swag/Desktop/ceinms_log.csv");
+    logFile.open("/home/swag/Desktop/ceinms_data.csv");
 
     // UDP socket
     logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
@@ -126,6 +126,10 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float snap_angle_r, snap_angle_l;
     float snap_gp_r, snap_gp_l;
     float snap_vel_r, snap_vel_l;
+    float snap_motor_r, snap_motor_l; 
+    float snap_motor_pos_r, snap_motor_pos_l;
+    float snap_motor_vel_r, snap_motor_vel_l;
+    float snap_motor_command_r, snap_motor_command_l;
     double snap_mep[6];
 
     pthread_mutex_lock(&mtxData_);
@@ -137,6 +141,8 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     snap_gp_l    = gait_phase_index_left;
     snap_vel_r   = walking_velocity_r;
     snap_vel_l   = walking_velocity_l;
+    snap_motor_r = motor_torque_r;
+    snap_motor_l = motor_torque_l; 
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
 
@@ -163,7 +169,15 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << snap_mep[2] << ","
             << snap_mep[3] << ","
             << snap_mep[4] << ","
-            << snap_mep[5] << "\n";
+            << snap_mep[5] << ","
+            << snap_motor_command_r << ","
+            << snap_motor_command_l << ","
+            << snap_motor_pos_r << ","
+            << snap_motor_pos_l << ","
+            << snap_motor_vel_r << ","
+            << snap_motor_vel_l << ","
+            << snap_motor_r << ","
+            << snap_motor_l << "\n";
 
     // UDP
     LogPacket pkt;
@@ -181,6 +195,8 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     pkt.mep3     = (float)snap_mep[3];
     pkt.mep4     = (float)snap_mep[4];
     pkt.mep5     = (float)snap_mep[5];
+    // pkt.motor_r = snap_motor_r;
+    // pkt.motor_l = snap_motor_l; 
     sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_));
 }
 
@@ -338,19 +354,27 @@ void Exo_Plugin::serialFeedRight()
                 std::cerr << "[Right] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_right * 1000.0f << " ms\n";
         }
         wall_prev_right = wall_now_right;
-        // print_serial_input(serial_data_right, "Right");
-        // std::cout << std::endl;
+        print_serial_input(serial_data_right, "Right");
+        std::cout << std::endl;
+
+        float local_gp_idx_r = MEP_right.rad2idx(serial_data_right.gp);
+        MEP_right.calcMEP_RT(serial_data_right.tilt, serial_data_right.speed, local_gp_idx_r, rightMuscles);
+        double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
+        double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
+        double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
 
         pthread_mutex_lock(&mtxData_);
-        time_r              = serial_data_right.time;
-        walking_velocity_r  = serial_data_right.speed;
-        tilt_angle_r        = serial_data_right.tilt;
-
-        gait_phase_index_right = MEP_right.rad2idx(serial_data_right.gp);
-        MEP_right.calcMEP_RT(tilt_angle_r, walking_velocity_r, gait_phase_index_right, rightMuscles);
-        dataMEP_[0] = MEP_right.getMEP(gait_phase_index_right, MEP_right.getMEPName(rightMuscles[0]));
-        dataMEP_[1] = MEP_right.getMEP(gait_phase_index_right, MEP_right.getMEPName(rightMuscles[1]));
-        dataMEP_[2] = MEP_right.getMEP(gait_phase_index_right, MEP_right.getMEPName(rightMuscles[2]));
+        time_r                 = serial_data_right.time;
+        walking_velocity_r     = serial_data_right.speed;
+        tilt_angle_r           = serial_data_right.tilt;
+        gait_phase_index_right = local_gp_idx_r;
+        motor_torque_r = serial_data_right.motor_torque;
+        motor_command_r = serial_data_right.motor_command;
+        motor_pos_r = serial_data_right.motor_pos; 
+        motor_vel_r = serial_data_right.motor_vel; 
+        dataMEP_[0] = mep0;
+        dataMEP_[1] = mep1;
+        dataMEP_[2] = mep2;
         data_[0] = serial_data_right.angle;
         pthread_mutex_unlock(&mtxData_);
 
@@ -391,19 +415,27 @@ void Exo_Plugin::serialFeedLeft()
                 std::cerr << "[Left] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_left * 1000.0f << " ms\n";
         }
         wall_prev_left = wall_now_left;
-        // print_serial_input(serial_data_left, "Left");
-        // std::cout << std::endl;
+        print_serial_input(serial_data_left, "Left");
+        std::cout << std::endl;
+
+        float local_gp_idx_l = MEP_left.rad2idx(serial_data_left.gp);
+        MEP_left.calcMEP_RT(serial_data_left.tilt, serial_data_left.speed, local_gp_idx_l, leftMuscles);
+        double mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
+        double mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
+        double mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
 
         pthread_mutex_lock(&mtxData_);
-        time_l              = serial_data_left.time;
-        walking_velocity_l  = serial_data_left.speed;
-        tilt_angle_l        = serial_data_left.tilt;
-
-        gait_phase_index_left = MEP_left.rad2idx(serial_data_left.gp);
-        MEP_left.calcMEP_RT(tilt_angle_l, walking_velocity_l, gait_phase_index_left, leftMuscles);
-        dataMEP_[3] = MEP_left.getMEP(gait_phase_index_left, MEP_left.getMEPName(leftMuscles[0]));
-        dataMEP_[4] = MEP_left.getMEP(gait_phase_index_left, MEP_left.getMEPName(leftMuscles[1]));
-        dataMEP_[5] = MEP_left.getMEP(gait_phase_index_left, MEP_left.getMEPName(leftMuscles[2]));
+        time_l                = serial_data_left.time;
+        walking_velocity_l    = serial_data_left.speed;
+        tilt_angle_l          = serial_data_left.tilt;
+        gait_phase_index_left = local_gp_idx_l;
+        motor_torque_l = serial_data_left.motor_torque;
+        motor_command_l = serial_data_left.motor_command;
+        motor_pos_l = serial_data_left.motor_pos; 
+        motor_vel_l = serial_data_left.motor_vel; 
+        dataMEP_[3] = mep3;
+        dataMEP_[4] = mep4;
+        dataMEP_[5] = mep5;
         data_[1] = serial_data_left.angle;
         pthread_mutex_unlock(&mtxData_);
 

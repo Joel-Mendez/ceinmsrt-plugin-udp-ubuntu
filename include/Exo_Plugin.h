@@ -7,6 +7,7 @@
 #include <cstring>
 #include <iostream>
 #include <fstream>
+#include <atomic>
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -69,9 +70,13 @@ protected:
     float walking_velocity_r, walking_velocity_l;
     float tilt_angle_r, tilt_angle_l;
     float gait_phase_index_right, gait_phase_index_left;
+    float motor_torque_r, motor_torque_l; 
+    float motor_command_r, motor_command_l;
+    float motor_pos_r, motor_pos_l; 
+    float motor_vel_r, motor_vel_l;
 
     // Serial
-    struct MuxPacket { float angle = 0, gp = 0, speed = 0, tilt = 0, time = 0, prev_time = 0, torque = 0; };
+    struct MuxPacket { float angle = 0, gp = 0, speed = 0, tilt = 0, time = 0, prev_time = 0, torque = 0, motor_command = 0, motor_pos = 0, motor_vel = 0, motor_torque = 0; };
     uint8_t buffer_right[sizeof(MuxPacket)];
     uint8_t buffer_left[sizeof(MuxPacket)];
     void serial_write(int serial_fd, float torque, float prev_time);
@@ -98,7 +103,7 @@ protected:
     pthread_t serialThreadRight_;
     pthread_t serialThreadLeft_;
     pthread_t rosThread_;
-    bool threadStop_;
+    std::atomic<bool> threadStop_;
 
     // UDP
     int logSock_;
