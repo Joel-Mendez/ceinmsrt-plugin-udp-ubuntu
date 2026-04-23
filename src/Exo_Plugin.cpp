@@ -129,7 +129,9 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float snap_motor_r, snap_motor_l; 
     float snap_motor_pos_r, snap_motor_pos_l;
     float snap_motor_vel_r, snap_motor_vel_l;
-    float snap_motor_command_r, snap_motor_command_l;
+    float snap_torque_command_r, snap_torque_command_l;
+    float snap_pos_command_r, snap_pos_command_l;
+    float snap_control_mode_r, snap_control_mode_l;
     double snap_mep[6];
 
     pthread_mutex_lock(&mtxData_);
@@ -143,6 +145,17 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     snap_vel_l   = walking_velocity_l;
     snap_motor_r = motor_torque_r;
     snap_motor_l = motor_torque_l; 
+    snap_motor_pos_r = motor_pos_r;
+    snap_motor_pos_l = motor_pos_l;
+    snap_motor_vel_r = motor_vel_r;
+    snap_motor_vel_l = motor_vel_l;
+    snap_torque_command_r = torque_command_r;
+    snap_torque_command_l = torque_command_l;
+    snap_pos_command_r = pos_command_r;
+    snap_pos_command_l = pos_command_l;
+    snap_control_mode_r = control_mode_r;
+    snap_control_mode_l = control_mode_l;
+
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
 
@@ -170,8 +183,12 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << snap_mep[3] << ","
             << snap_mep[4] << ","
             << snap_mep[5] << ","
-            << snap_motor_command_r << ","
-            << snap_motor_command_l << ","
+            << snap_torque_command_r << ","
+            << snap_torque_command_l << ","
+            << snap_pos_command_r << ","
+            << snap_pos_command_l << ","
+            << snap_control_mode_r << ","
+            << snap_control_mode_l << ","
             << snap_motor_pos_r << ","
             << snap_motor_pos_l << ","
             << snap_motor_vel_r << ","
@@ -369,7 +386,9 @@ void Exo_Plugin::serialFeedRight()
         tilt_angle_r           = serial_data_right.tilt;
         gait_phase_index_right = local_gp_idx_r;
         motor_torque_r = serial_data_right.motor_torque;
-        motor_command_r = serial_data_right.motor_command;
+        torque_command_r = serial_data_right.torque_command;
+        pos_command_r = serial_data_right.pos_command;
+        control_mode_r = serial_data_right.control_mode;
         motor_pos_r = serial_data_right.motor_pos; 
         motor_vel_r = serial_data_right.motor_vel; 
         dataMEP_[0] = mep0;
@@ -430,7 +449,9 @@ void Exo_Plugin::serialFeedLeft()
         tilt_angle_l          = serial_data_left.tilt;
         gait_phase_index_left = local_gp_idx_l;
         motor_torque_l = serial_data_left.motor_torque;
-        motor_command_l = serial_data_left.motor_command;
+        torque_command_l = serial_data_left.torque_command;
+        pos_command_l = serial_data_left.pos_command;
+        control_mode_l = serial_data_left.control_mode;
         motor_pos_l = serial_data_left.motor_pos; 
         motor_vel_l = serial_data_left.motor_vel; 
         dataMEP_[3] = mep3;

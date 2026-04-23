@@ -71,12 +71,14 @@ protected:
     float tilt_angle_r, tilt_angle_l;
     float gait_phase_index_right, gait_phase_index_left;
     float motor_torque_r, motor_torque_l; 
-    float motor_command_r, motor_command_l;
+    float torque_command_r, torque_command_l;
+    float pos_command_r, pos_command_l;
+    float control_mode_r, control_mode_l;
     float motor_pos_r, motor_pos_l; 
     float motor_vel_r, motor_vel_l;
 
     // Serial
-    struct MuxPacket { float angle = 0, gp = 0, speed = 0, tilt = 0, time = 0, prev_time = 0, torque = 0, motor_command = 0, motor_pos = 0, motor_vel = 0, motor_torque = 0; };
+    struct MuxPacket { float angle = 0, gp = 0, speed = 0, tilt = 0, time = 0, prev_time = 0, torque = 0, torque_command = 0, pos_command = 0, control_mode = 0, motor_pos = 0, motor_vel = 0, motor_torque = 0; };
     uint8_t buffer_right[sizeof(MuxPacket)];
     uint8_t buffer_left[sizeof(MuxPacket)];
     void serial_write(int serial_fd, float torque, float prev_time);
