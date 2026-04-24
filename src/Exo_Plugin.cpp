@@ -478,8 +478,8 @@ void Exo_Plugin::stop()
     pthread_join(serialThreadRight_, nullptr);
     pthread_join(serialThreadLeft_,  nullptr);
 
-    close(serial_fd_right);
-    close(serial_fd_left);
+    if (serial_fd_right >= 0) close(serial_fd_right);
+    if (serial_fd_left  >= 0) close(serial_fd_left);
     close(logSock_);
 
     logFile.close();

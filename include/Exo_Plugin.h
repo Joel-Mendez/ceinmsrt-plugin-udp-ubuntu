@@ -84,7 +84,7 @@ protected:
     void serial_write(int serial_fd, float torque, float prev_time);
     void print_serial_input(MuxPacket serial_data, std::string side);
     MuxPacket serial_read(int serial_fd, uint8_t* buffer, MuxPacket serial_data);
-    int serial_fd_right, serial_fd_left;
+    std::atomic<int> serial_fd_right{-1}, serial_fd_left{-1};
     void serial_config(int serial_fd);
 
     // pthreads
