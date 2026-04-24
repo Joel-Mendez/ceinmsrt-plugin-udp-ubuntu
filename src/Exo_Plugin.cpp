@@ -359,8 +359,8 @@ void Exo_Plugin::serialFeedRight()
     MuxPacket serial_data_right;
     double wall_prev_right = 0.0;
     while (!threadStop_) {
-        // tcflush(serial_fd_right, TCIOFLUSH);
         serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
+        tcflush(serial_fd_right, TCIFLUSH);
         double wall_now_right = rtb::getTime();
         float mcu_gap_right = serial_data_right.time - serial_data_right.prev_time;
         if (wall_prev_right > 0.0) {
@@ -379,6 +379,11 @@ void Exo_Plugin::serialFeedRight()
         double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
         double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
         double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
+
+        std::cout<<"mucle names"<<std::endl;
+        std::cout<<rightMuscles[0]<<std::endl;
+        std::cout<<rightMuscles[1]<<std::endl;
+        std::cout<<rightMuscles[2]<<std::endl;
 
         pthread_mutex_lock(&mtxData_);
         time_r                 = serial_data_right.time;
@@ -424,6 +429,7 @@ void Exo_Plugin::serialFeedLeft()
     double wall_prev_left = 0.0;
     while (!threadStop_) {
         serial_data_left = serial_read(serial_fd_left, buffer_left, serial_data_left);
+        tcflush(serial_fd_left, TCIFLUSH);
         double wall_now_left = rtb::getTime();
         float mcu_gap_left = serial_data_left.time - serial_data_left.prev_time;
         if (wall_prev_left > 0.0) {
