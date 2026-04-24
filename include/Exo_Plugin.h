@@ -115,7 +115,7 @@ protected:
     // Data
     std::vector<double> data_           {0, 0};
     std::vector<double> dataTorqueID_   {0, 0};
-    std::vector<double> dataEMG_        {0, 0, 0, 0, 0, 0};
+    // std::vector<double> dataEMG_        {0, 0, 0, 0, 0, 0};
     std::vector<double> dataMEP_        {0, 0, 0, 0, 0, 0};
     float time_r, time_l;
 
@@ -128,15 +128,14 @@ protected:
     pthread_mutex_t mtxTime_;
     pthread_mutex_t mtxData_;
     pthread_mutex_t mtxDataTorqueID_;
-    pthread_mutex_t mtxDataEMG_;
-    pthread_mutex_t mtxDataMEP_;
+    // pthread_mutex_t mtxDataEMG_;
+    // pthread_mutex_t mtxDataMEP_;
 
     // Config
     XMLInterpreter* _xmlInterpreter;
     int port_;
     std::string ip_, outDirectory_;
     std::vector<std::string> dofName_, muscleName_;
-    std::vector<std::string> rightMuscles, leftMuscles;
     bool record_;
     std::ofstream logFile; 
     

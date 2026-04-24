@@ -10,8 +10,8 @@ Exo_Plugin::Exo_Plugin()
     pthread_mutex_init(&mtxTime_,          nullptr);
     pthread_mutex_init(&mtxData_,          nullptr);
     pthread_mutex_init(&mtxDataTorqueID_,  nullptr);
-    pthread_mutex_init(&mtxDataEMG_,       nullptr);
-    pthread_mutex_init(&mtxDataMEP_,       nullptr);
+    // pthread_mutex_init(&mtxDataEMG_,       nullptr);
+    // pthread_mutex_init(&mtxDataMEP_,       nullptr);
 }
 
 Exo_Plugin::~Exo_Plugin()
@@ -20,8 +20,8 @@ Exo_Plugin::~Exo_Plugin()
     pthread_mutex_destroy(&mtxTime_);
     pthread_mutex_destroy(&mtxData_);
     pthread_mutex_destroy(&mtxDataTorqueID_);
-    pthread_mutex_destroy(&mtxDataEMG_);
-    pthread_mutex_destroy(&mtxDataMEP_);
+    // pthread_mutex_destroy(&mtxDataEMG_);
+    // pthread_mutex_destroy(&mtxDataMEP_);
     delete _xmlInterpreter;
 }
 
@@ -167,34 +167,34 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     serial_write(serial_fd_left,  torque_l, snap_time_l);
 
     // Logging
-    logFile << snap_time_r << ","
-            << snap_time_l << ","
-            << snap_angle_r << ","
-            << snap_angle_l << ","
-            << torque_r << ","
-            << torque_l << ","
-            << snap_gp_r << ","
-            << snap_gp_l << ","
-            << snap_vel_r << ","
-            << snap_vel_l << ","
-            << snap_mep[0] << ","
-            << snap_mep[1] << ","
-            << snap_mep[2] << ","
-            << snap_mep[3] << ","
-            << snap_mep[4] << ","
-            << snap_mep[5] << ","
-            << snap_torque_command_r << ","
-            << snap_torque_command_l << ","
-            << snap_pos_command_r << ","
-            << snap_pos_command_l << ","
-            << snap_control_mode_r << ","
-            << snap_control_mode_l << ","
-            << snap_motor_pos_r << ","
-            << snap_motor_pos_l << ","
-            << snap_motor_vel_r << ","
-            << snap_motor_vel_l << ","
-            << snap_motor_r << ","
-            << snap_motor_l << "\n";
+    // logFile << snap_time_r << ","
+    //         << snap_time_l << ","
+    //         << snap_angle_r << ","
+    //         << snap_angle_l << ","
+    //         << torque_r << ","
+    //         << torque_l << ","
+    //         << snap_gp_r << ","
+    //         << snap_gp_l << ","
+    //         << snap_vel_r << ","
+    //         << snap_vel_l << ","
+    //         << snap_mep[0] << ","
+    //         << snap_mep[1] << ","
+    //         << snap_mep[2] << ","
+    //         << snap_mep[3] << ","
+    //         << snap_mep[4] << ","
+    //         << snap_mep[5] << ","
+    //         << snap_torque_command_r << ","
+    //         << snap_torque_command_l << ","
+    //         << snap_pos_command_r << ","
+    //         << snap_pos_command_l << ","
+    //         << snap_control_mode_r << ","
+    //         << snap_control_mode_l << ","
+    //         << snap_motor_pos_r << ","
+    //         << snap_motor_pos_l << ","
+    //         << snap_motor_vel_r << ","
+    //         << snap_motor_vel_l << ","
+    //         << snap_motor_r << ","
+    //         << snap_motor_l << "\n";
 
     // UDP
     LogPacket pkt;
@@ -376,14 +376,9 @@ void Exo_Plugin::serialFeedRight()
 
         float local_gp_idx_r = MEP_right.rad2idx(serial_data_right.gp);
         MEP_right.calcMEP_RT(serial_data_right.tilt, serial_data_right.speed, local_gp_idx_r, rightMuscles);
-        double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
-        double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
-        double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
-
-        std::cout<<"mucle names"<<std::endl;
-        std::cout<<rightMuscles[0]<<std::endl;
-        std::cout<<rightMuscles[1]<<std::endl;
-        std::cout<<rightMuscles[2]<<std::endl;
+        double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0])); //seminem_r
+        double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1])); //bifemlh_r
+        double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2])); //rect_fem_r
 
         pthread_mutex_lock(&mtxData_);
         time_r                 = serial_data_right.time;
