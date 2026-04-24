@@ -307,8 +307,8 @@ void Exo_Plugin::serial_config(int serial_fd)
     tty.c_lflag = 0;
     tty.c_iflag = 0;
     tty.c_oflag = 0;
-    tty.c_cc[VMIN]  = 1;
-    tty.c_cc[VTIME] = 0;
+    tty.c_cc[VMIN]  = 0;
+    tty.c_cc[VTIME] = 1;   // 100 ms timeout so read() returns and threadStop_ can be checked
     tcsetattr(serial_fd, TCSAFLUSH, &tty);
 }
 
@@ -330,7 +330,7 @@ Exo_Plugin::MuxPacket Exo_Plugin::serial_read(int serial_fd, uint8_t* buffer, Mu
     }
 
     int totalRead = 0;
-    while (totalRead < (int)sizeof(MuxPacket)) {
+    while (totalRead < (int)sizeof(MuxPacket) && !threadStop_) {
         int n = read(serial_fd, buffer + totalRead, sizeof(MuxPacket) - totalRead);
         if (n > 0) totalRead += n;
     }

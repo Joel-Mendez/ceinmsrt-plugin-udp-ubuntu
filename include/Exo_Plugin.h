@@ -117,7 +117,7 @@ protected:
     std::vector<double> dataTorqueID_   {0, 0};
     // std::vector<double> dataEMG_        {0, 0, 0, 0, 0, 0};
     std::vector<double> dataMEP_        {0, 0, 0, 0, 0, 0};
-    float time_r, time_l;
+    float time_r = 0.f, time_l = 0.f;
 
     std::map<std::string, double> dataAngle_;
     std::map<std::string, double> dataTorque_;
