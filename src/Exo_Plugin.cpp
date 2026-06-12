@@ -132,7 +132,7 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float snap_torque_command_r, snap_torque_command_l;
     float snap_pos_command_r, snap_pos_command_l;
     float snap_control_mode_r, snap_control_mode_l;
-    double snap_mep[6];
+    double snap_mep[6] = {0};
 
     pthread_mutex_lock(&mtxData_);
     snap_time_r  = time_r;
@@ -167,36 +167,36 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     serial_write(serial_fd_left,  torque_l, snap_time_l);
 
     // Logging
-    // logFile << snap_time_r << ","
-    //         << snap_time_l << ","
-    //         << snap_angle_r << ","
-    //         << snap_angle_l << ","
-    //         << torque_r << ","
-    //         << torque_l << ","
-    //         << snap_gp_r << ","
-    //         << snap_gp_l << ","
-    //         << snap_vel_r << ","
-    //         << snap_vel_l << ","
-    //         << snap_mep[0] << ","
-    //         << snap_mep[1] << ","
-    //         << snap_mep[2] << ","
-    //         << snap_mep[3] << ","
-    //         << snap_mep[4] << ","
-    //         << snap_mep[5] << ","
-    //         << snap_torque_command_r << ","
-    //         << snap_torque_command_l << ","
-    //         << snap_pos_command_r << ","
-    //         << snap_pos_command_l << ","
-    //         << snap_control_mode_r << ","
-    //         << snap_control_mode_l << ","
-    //         << snap_motor_pos_r << ","
-    //         << snap_motor_pos_l << ","
-    //         << snap_motor_vel_r << ","
-    //         << snap_motor_vel_l << ","
-    //         << snap_motor_r << ","
-    //         << snap_motor_l << "\n";
+    logFile << snap_time_r << ","
+            << snap_time_l << ","
+            << snap_angle_r << ","
+            << snap_angle_l << ","
+            << torque_r << ","
+            << torque_l << ","
+            << snap_gp_r << ","
+            << snap_gp_l << ","
+            << snap_vel_r << ","
+            << snap_vel_l << ","
+            << snap_mep[0] << ","
+            << snap_mep[1] << ","
+            << snap_mep[2] << ","
+            << snap_mep[3] << ","
+            << snap_mep[4] << ","
+            << snap_mep[5] << ","
+            << snap_torque_command_r << ","
+            << snap_torque_command_l << ","
+            << snap_pos_command_r << ","
+            << snap_pos_command_l << ","
+            << snap_control_mode_r << ","
+            << snap_control_mode_l << ","
+            << snap_motor_pos_r << ","
+            << snap_motor_pos_l << ","
+            << snap_motor_vel_r << ","
+            << snap_motor_vel_l << ","
+            << snap_motor_r << ","
+            << snap_motor_l << "\n";
 
-    // UDP
+    // UDP - For Visualization via Laptop Python Script
     LogPacket pkt;
     pkt.angle_r  = snap_angle_r;
     pkt.angle_l  = snap_angle_l;
