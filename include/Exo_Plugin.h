@@ -33,6 +33,7 @@ inline int closesocket(SOCKET s) { return ::close(s); }
 #include "XMLInterpreter.h"
 #include <getTime.h>
 #include "MEP_class.h"
+#include "Walking_Speed_Estimate.h"
 
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
@@ -67,18 +68,26 @@ protected:
     // MEP
     MEP_class MEP_right;
     MEP_class MEP_left;
+
+    // Walking speed estimate
+    WalkingSpeedEstimate walkingSpeedEst_right;
+    WalkingSpeedEstimate walkingSpeedEst_left;
     float walking_velocity_r, walking_velocity_l;
-    float tilt_angle_r, tilt_angle_l;
+    float tilt_angle_r = 0, tilt_angle_l =0;
     float gait_phase_index_right, gait_phase_index_left;
     float motor_torque_r, motor_torque_l; 
     float torque_command_r, torque_command_l;
     float pos_command_r, pos_command_l;
     float control_mode_r, control_mode_l;
-    float motor_pos_r, motor_pos_l; 
+    float motor_pos_r, motor_pos_l;
     float motor_vel_r, motor_vel_l;
+    float theta_max_r, theta_max_l;
+    float theta_min_r, theta_min_l;
+    float length_leg_r, length_leg_l;
+    float stride_frequency_r, stride_frequency_l;
 
     // Serial
-    struct MuxPacket { float angle = 0, gp = 0, speed = 0, tilt = 0, time = 0, prev_time = 0, torque = 0, torque_command = 0, pos_command = 0, control_mode = 0, motor_pos = 0, motor_vel = 0, motor_torque = 0; };
+    struct MuxPacket { float angle = 0, gp = 0, speed = 0, time = 0, prev_time = 0, torque = 0, torque_command = 0, pos_command = 0, control_mode = 0, motor_pos = 0, motor_vel = 0, motor_torque = 0, theta_max = 0, theta_min = 0, length_leg = 0, stride_frequency = 0; };
     uint8_t buffer_right[sizeof(MuxPacket)];
     uint8_t buffer_left[sizeof(MuxPacket)];
     void serial_write(int serial_fd, float torque, float prev_time);

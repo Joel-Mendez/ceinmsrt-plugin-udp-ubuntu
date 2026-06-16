@@ -43,7 +43,8 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
     laptopAddr_.sin_family      = AF_INET;
     laptopAddr_.sin_port        = htons(55555);
-    laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45");
+    // laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45"); // mac davide
+    laptopAddr_.sin_addr.s_addr = inet_addr("100.108.200.24"); //Joel
 
     // Launch serial threads with SCHED_FIFO real-time scheduling.
     // Requires CAP_SYS_NICE (run as root or set in /etc/security/limits.conf).
@@ -132,6 +133,10 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float snap_torque_command_r, snap_torque_command_l;
     float snap_pos_command_r, snap_pos_command_l;
     float snap_control_mode_r, snap_control_mode_l;
+    float snap_theta_max_r, snap_theta_max_l;
+    float snap_theta_min_r, snap_theta_min_l;
+    float snap_length_leg_r, snap_length_leg_l;
+    float snap_stride_frequency_r, snap_stride_frequency_l;
     double snap_mep[6] = {0};
 
     pthread_mutex_lock(&mtxData_);
@@ -153,11 +158,22 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     snap_torque_command_l = torque_command_l;
     snap_pos_command_r = pos_command_r;
     snap_pos_command_l = pos_command_l;
-    snap_control_mode_r = control_mode_r;
-    snap_control_mode_l = control_mode_l;
+    snap_control_mode_r      = control_mode_r;
+    snap_control_mode_l      = control_mode_l;
+    snap_theta_max_r         = theta_max_r;
+    snap_theta_max_l         = theta_max_l;
+    snap_theta_min_r         = theta_min_r;
+    snap_theta_min_l         = theta_min_l;
+    snap_length_leg_r        = length_leg_r;
+    snap_length_leg_l        = length_leg_l;
+    snap_stride_frequency_r  = stride_frequency_r;
+    snap_stride_frequency_l  = stride_frequency_l;
 
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
+
+    double speed_estimate_r = walkingSpeedEst_right.get_speed(snap_theta_max_r, snap_theta_min_r, snap_length_leg_r, snap_stride_frequency_r);
+    double speed_estimate_l = walkingSpeedEst_left.get_speed(snap_theta_max_l, snap_theta_min_l, snap_length_leg_l, snap_stride_frequency_l);
 
     float torque_r = (float)dofTorque[0];
     float torque_l = (float)dofTorque[1];
@@ -194,7 +210,9 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << snap_motor_vel_r << ","
             << snap_motor_vel_l << ","
             << snap_motor_r << ","
-            << snap_motor_l << "\n";
+            << snap_motor_l << ","
+            << speed_estimate_r << ","
+            << speed_estimate_l << "\n";
 
     // UDP - For Visualization via Laptop Python Script
     LogPacket pkt;
@@ -375,7 +393,7 @@ void Exo_Plugin::serialFeedRight()
         std::cout << std::endl;
 
         float local_gp_idx_r = MEP_right.rad2idx(serial_data_right.gp);
-        MEP_right.calcMEP_RT(serial_data_right.tilt, serial_data_right.speed, local_gp_idx_r, rightMuscles);
+        MEP_right.calcMEP_RT(tilt_angle_r, serial_data_right.speed, local_gp_idx_r, rightMuscles);
         double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0])); //seminem_r
         double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1])); //bifemlh_r
         double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2])); //rect_fem_r
@@ -383,14 +401,17 @@ void Exo_Plugin::serialFeedRight()
         pthread_mutex_lock(&mtxData_);
         time_r                 = serial_data_right.time;
         walking_velocity_r     = serial_data_right.speed;
-        tilt_angle_r           = serial_data_right.tilt;
         gait_phase_index_right = local_gp_idx_r;
-        motor_torque_r = serial_data_right.motor_torque;
-        torque_command_r = serial_data_right.torque_command;
-        pos_command_r = serial_data_right.pos_command;
-        control_mode_r = serial_data_right.control_mode;
-        motor_pos_r = serial_data_right.motor_pos; 
-        motor_vel_r = serial_data_right.motor_vel; 
+        motor_torque_r         = serial_data_right.motor_torque;
+        torque_command_r       = serial_data_right.torque_command;
+        pos_command_r          = serial_data_right.pos_command;
+        control_mode_r         = serial_data_right.control_mode;
+        motor_pos_r            = serial_data_right.motor_pos;
+        motor_vel_r            = serial_data_right.motor_vel;
+        theta_max_r            = serial_data_right.theta_max;
+        theta_min_r            = serial_data_right.theta_min;
+        length_leg_r           = serial_data_right.length_leg;
+        stride_frequency_r     = serial_data_right.stride_frequency;
         dataMEP_[0] = mep0;
         dataMEP_[1] = mep1;
         dataMEP_[2] = mep2;
@@ -439,7 +460,7 @@ void Exo_Plugin::serialFeedLeft()
         std::cout << std::endl;
 
         float local_gp_idx_l = MEP_left.rad2idx(serial_data_left.gp);
-        MEP_left.calcMEP_RT(serial_data_left.tilt, serial_data_left.speed, local_gp_idx_l, leftMuscles);
+        MEP_left.calcMEP_RT(tilt_angle_l, serial_data_left.speed, local_gp_idx_l, leftMuscles);
         double mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
         double mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
         double mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
@@ -447,14 +468,17 @@ void Exo_Plugin::serialFeedLeft()
         pthread_mutex_lock(&mtxData_);
         time_l                = serial_data_left.time;
         walking_velocity_l    = serial_data_left.speed;
-        tilt_angle_l          = serial_data_left.tilt;
         gait_phase_index_left = local_gp_idx_l;
-        motor_torque_l = serial_data_left.motor_torque;
-        torque_command_l = serial_data_left.torque_command;
-        pos_command_l = serial_data_left.pos_command;
-        control_mode_l = serial_data_left.control_mode;
-        motor_pos_l = serial_data_left.motor_pos; 
-        motor_vel_l = serial_data_left.motor_vel; 
+        motor_torque_l        = serial_data_left.motor_torque;
+        torque_command_l      = serial_data_left.torque_command;
+        pos_command_l         = serial_data_left.pos_command;
+        control_mode_l        = serial_data_left.control_mode;
+        motor_pos_l           = serial_data_left.motor_pos;
+        motor_vel_l           = serial_data_left.motor_vel;
+        theta_max_l           = serial_data_left.theta_max;
+        theta_min_l           = serial_data_left.theta_min;
+        length_leg_l          = serial_data_left.length_leg;
+        stride_frequency_l    = serial_data_left.stride_frequency;
         dataMEP_[3] = mep3;
         dataMEP_[4] = mep4;
         dataMEP_[5] = mep5;

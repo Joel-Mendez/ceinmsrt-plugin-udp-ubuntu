@@ -11,6 +11,7 @@ if(UNIX)
 		SHARED 
 		Exo_Plugin.cpp
 		MEP_class.cpp
+		Walking_Speed_Estimate.cpp
 	)
 
 	# Add Dependencies 
