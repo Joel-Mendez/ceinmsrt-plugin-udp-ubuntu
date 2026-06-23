@@ -12,6 +12,7 @@ if(UNIX)
 		Exo_Plugin.cpp
 		MEP_class.cpp
 		Walking_Speed_Estimate.cpp
+		Gait_Phase.cpp
 	)
 
 	# Add Dependencies 

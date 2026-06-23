@@ -34,6 +34,7 @@ inline int closesocket(SOCKET s) { return ::close(s); }
 #include <getTime.h>
 #include "MEP_class.h"
 #include "Walking_Speed_Estimate.h"
+#include "Gait_Phase.h"
 
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
@@ -72,6 +73,10 @@ protected:
     // Walking speed estimate
     WalkingSpeedEstimate walkingSpeedEst_right;
     WalkingSpeedEstimate walkingSpeedEst_left;
+
+    // Gait phase / angle range estimate
+    GaitPhaseEstimate gaitPhase_right;
+    GaitPhaseEstimate gaitPhase_left;
 
     // TODO: make subject_height configurable (XML, runtime setter, etc.)
     float height = 1.8;
