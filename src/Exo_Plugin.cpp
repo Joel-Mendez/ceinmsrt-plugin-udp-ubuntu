@@ -131,17 +131,12 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float snap_time_r, snap_time_l;
     float snap_angle_r, snap_angle_l;
     float snap_gp_r, snap_gp_l;
-    float snap_vel_r, snap_vel_l;
     float snap_motor_r, snap_motor_l; 
     float snap_motor_pos_r, snap_motor_pos_l;
     float snap_motor_vel_r, snap_motor_vel_l;
     float snap_torque_command_r, snap_torque_command_l;
     float snap_pos_command_r, snap_pos_command_l;
     float snap_control_mode_r, snap_control_mode_l;
-    float snap_theta_max_r, snap_theta_max_l;
-    float snap_theta_min_r, snap_theta_min_l;
-    float snap_length_leg_r, snap_length_leg_l;
-    float snap_stride_frequency_r, snap_stride_frequency_l;
     double snap_mep[6] = {0};
 
     pthread_mutex_lock(&mtxData_);
@@ -151,8 +146,6 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     snap_angle_l = (float)data_[1];
     snap_gp_r    = gait_phase_index_right;
     snap_gp_l    = gait_phase_index_left;
-    snap_vel_r   = walking_velocity_r;
-    snap_vel_l   = walking_velocity_l;
     snap_motor_r = motor_torque_r;
     snap_motor_l = motor_torque_l; 
     snap_motor_pos_r = motor_pos_r;
@@ -165,24 +158,9 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     snap_pos_command_l = pos_command_l;
     snap_control_mode_r      = control_mode_r;
     snap_control_mode_l      = control_mode_l;
-    snap_theta_max_r         = theta_max_r;
-    snap_theta_max_l         = theta_max_l;
-    snap_theta_min_r         = theta_min_r;
-    snap_theta_min_l         = theta_min_l;
-    snap_length_leg_r        = length_leg_r;
-    snap_length_leg_l        = length_leg_l;
-    snap_stride_frequency_r  = stride_frequency_r;
-    snap_stride_frequency_l  = stride_frequency_l;
 
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
-
-    double speed_estimate_r = walkingSpeedEst_right.get_speed(snap_theta_max_r, snap_theta_min_r, snap_length_leg_r, snap_stride_frequency_r);
-    double speed_estimate_l = walkingSpeedEst_left.get_speed(snap_theta_max_l, snap_theta_min_l, snap_length_leg_l, snap_stride_frequency_l);
-
-    static int dbgCount = 0;
-    if (++dbgCount % 100 == 0)
-        std::cerr << "[SPD_R] jetson=" << speed_estimate_r << "  simulink=" << snap_vel_r << "\n";
 
     float torque_r = (float)dofTorque[0];
     float torque_l = (float)dofTorque[1];
@@ -200,8 +178,8 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << torque_l << ","
             << snap_gp_r << ","
             << snap_gp_l << ","
-            << snap_vel_r << ","
-            << snap_vel_l << ","
+            << speed_estimate_r << ","
+            << speed_estimate_l << ","
             << snap_mep[0] << ","
             << snap_mep[1] << ","
             << snap_mep[2] << ","
@@ -219,9 +197,7 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << snap_motor_vel_r << ","
             << snap_motor_vel_l << ","
             << snap_motor_r << ","
-            << snap_motor_l << ","
-            << speed_estimate_r << ","
-            << speed_estimate_l << "\n";
+            << snap_motor_l << "\n";
 
     // UDP - For Visualization via Laptop Python Script
     LogPacket pkt;
@@ -231,8 +207,8 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     pkt.torque_l = torque_l;
     pkt.gp_r     = snap_gp_r;
     pkt.gp_l     = snap_gp_l;
-    pkt.vel_r    = snap_vel_r;
-    pkt.vel_l    = snap_vel_l;
+    pkt.vel_r    = speed_estimate_r;
+    pkt.vel_l    = speed_estimate_l;
     pkt.mep0     = (float)snap_mep[0];
     pkt.mep1     = (float)snap_mep[1];
     pkt.mep2     = (float)snap_mep[2];
@@ -404,15 +380,16 @@ void Exo_Plugin::serialFeedRight()
         wall_prev_right = wall_now_right;
         // print_serial_input(serial_data_right, "Right");
 
+        speed_estimate_r = walkingSpeedEst_right.get_speed(serial_data_right.theta_max, serial_data_right.theta_min, leg_length, serial_data_right.stride_frequency);
+
         float local_gp_idx_r = MEP_right.rad2idx(serial_data_right.gp);
-        MEP_right.calcMEP_RT(tilt_angle_r, serial_data_right.walking_speed, local_gp_idx_r, rightMuscles);
+        MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
         double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0])); //seminem_r
         double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1])); //bifemlh_r
         double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2])); //rect_fem_r
 
         pthread_mutex_lock(&mtxData_);
         time_r                 = serial_data_right.time;
-        walking_velocity_r     = serial_data_right.walking_speed;
         gait_phase_index_right = local_gp_idx_r;
         motor_torque_r         = serial_data_right.motor_torque;
         torque_command_r       = serial_data_right.torque_command;
@@ -422,7 +399,6 @@ void Exo_Plugin::serialFeedRight()
         motor_vel_r            = serial_data_right.motor_vel;
         theta_max_r            = serial_data_right.theta_max;
         theta_min_r            = serial_data_right.theta_min;
-        length_leg_r           = serial_data_right.length_leg;
         stride_frequency_r     = serial_data_right.stride_frequency;
         dataMEP_[0] = mep0;
         dataMEP_[1] = mep1;
@@ -469,16 +445,15 @@ void Exo_Plugin::serialFeedLeft()
         }
         wall_prev_left = wall_now_left;
         // print_serial_input(serial_data_left, "Left");
-
+        speed_estimate_l = walkingSpeedEst_left.get_speed(serial_data_left.theta_max, serial_data_left.theta_min, leg_length, serial_data_left.stride_frequency);
         float local_gp_idx_l = MEP_left.rad2idx(serial_data_left.gp);
-        MEP_left.calcMEP_RT(tilt_angle_l, serial_data_left.walking_speed, local_gp_idx_l, leftMuscles);
+        MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
         double mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
         double mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
         double mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
 
         pthread_mutex_lock(&mtxData_);
         time_l                = serial_data_left.time;
-        walking_velocity_l    = serial_data_left.walking_speed;
         gait_phase_index_left = local_gp_idx_l;
         motor_torque_l        = serial_data_left.motor_torque;
         torque_command_l      = serial_data_left.torque_command;
@@ -488,7 +463,6 @@ void Exo_Plugin::serialFeedLeft()
         motor_vel_l           = serial_data_left.motor_vel;
         theta_max_l           = serial_data_left.theta_max;
         theta_min_l           = serial_data_left.theta_min;
-        length_leg_l          = serial_data_left.length_leg;
         stride_frequency_l    = serial_data_left.stride_frequency;
         dataMEP_[3] = mep3;
         dataMEP_[4] = mep4;

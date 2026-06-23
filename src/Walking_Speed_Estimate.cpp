@@ -2,27 +2,27 @@
 
 #include <cmath>
 
-double WalkingSpeedEstimate::get_speed(float theta_max, float theta_min, float length_leg, float stride_frequency)
+float WalkingSpeedEstimate::get_speed(float theta_max, float theta_min, float length_leg, float stride_frequency)
 {
     theta_max = (pi/180)*std::abs(theta_max);
     theta_min = (pi/180)*std::abs(theta_min);
-    const double continuous_estimate = continuousEstimate(theta_max, theta_min, length_leg, stride_frequency);
-    const double walking_speed = updateEstimate(continuous_estimate, theta_max, theta_min);
+    const float continuous_estimate = continuousEstimate(theta_max, theta_min, length_leg, stride_frequency);
+    const float walking_speed = updateEstimate(continuous_estimate, theta_max, theta_min);
 
     return walking_speed;
 }
 
-double WalkingSpeedEstimate::continuousEstimate(float theta_max, float theta_min, float length_leg, float stride_frequency)
+float WalkingSpeedEstimate::continuousEstimate(float theta_max, float theta_min, float length_leg, float stride_frequency)
 {
-    const double s_max = std::sin(theta_max);
-    const double s_min = std::sin(theta_min);
-    const double step_length = length_leg * (s_max + s_min);
-    const double stride_length = 2.0 * step_length;
+    const float s_max = std::sin(theta_max);
+    const float s_min = std::sin(theta_min);
+    const float step_length = length_leg * (s_max + s_min);
+    const float stride_length = 2.0 * step_length;
 
     return stride_length * stride_frequency;
 }
 
-double WalkingSpeedEstimate::updateEstimate(double continuous_estimate, float theta_max, float theta_min)
+float WalkingSpeedEstimate::updateEstimate(float continuous_estimate, float theta_max, float theta_min)
 {
     const bool new_max = (theta_max != prev_theta_max_);
     const bool amp_ok = (theta_max + theta_min) > 0.2;
