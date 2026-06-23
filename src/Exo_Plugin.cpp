@@ -41,10 +41,15 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 
     // UDP socket
     logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
+    if (logSock_ < 0)
+        std::cerr << "[UDP] socket() failed: " << std::strerror(errno) << "\n";
+    memset(&laptopAddr_, 0, sizeof(laptopAddr_));
     laptopAddr_.sin_family      = AF_INET;
     laptopAddr_.sin_port        = htons(55555);
     // laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45"); // mac davide
-    laptopAddr_.sin_addr.s_addr = inet_addr("100.108.200.24"); //Joel
+    laptopAddr_.sin_addr.s_addr = inet_addr("100.108.200.24"); //Joel Tailscale
+    std::cout << "[UDP] streaming to " << inet_ntoa(laptopAddr_.sin_addr) << ":55555\n";
+
 
     // Launch serial threads with SCHED_FIFO real-time scheduling.
     // Requires CAP_SYS_NICE (run as root or set in /etc/security/limits.conf).
@@ -175,6 +180,10 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     double speed_estimate_r = walkingSpeedEst_right.get_speed(snap_theta_max_r, snap_theta_min_r, snap_length_leg_r, snap_stride_frequency_r);
     double speed_estimate_l = walkingSpeedEst_left.get_speed(snap_theta_max_l, snap_theta_min_l, snap_length_leg_l, snap_stride_frequency_l);
 
+    static int dbgCount = 0;
+    if (++dbgCount % 100 == 0)
+        std::cerr << "[SPD_R] jetson=" << speed_estimate_r << "  simulink=" << snap_vel_r << "\n";
+
     float torque_r = (float)dofTorque[0];
     float torque_l = (float)dofTorque[1];
 
@@ -232,7 +241,11 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     pkt.mep5     = (float)snap_mep[5];
     // pkt.motor_r = snap_motor_r;
     // pkt.motor_l = snap_motor_l; 
-    sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_));
+    if (sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_)) < 0) {
+        static int udpErrCount = 0;
+        if (++udpErrCount <= 5)
+            std::cerr << "[UDP] sendto failed: " << std::strerror(errno) << "\n";
+    }
 }
 
 void Exo_Plugin::setMuscleForce(const std::vector<double>&) {}
@@ -383,24 +396,23 @@ void Exo_Plugin::serialFeedRight()
         float mcu_gap_right = serial_data_right.time - serial_data_right.prev_time;
         if (wall_prev_right > 0.0) {
             double wall_gap = wall_now_right - wall_prev_right;
-            if (mcu_gap_right > 0.012f)
-                std::cerr << "[Right] Missed packet, MCU gap: " << mcu_gap_right * 1000.0f << " ms\n";
-            if (mcu_gap_right > 0.0f && wall_gap < 0.5 * mcu_gap_right)
-                std::cerr << "[Right] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_right * 1000.0f << " ms\n";
+            // if (mcu_gap_right > 0.012f)
+            //     std::cerr << "[Right] Missed packet, MCU gap: " << mcu_gap_right * 1000.0f << " ms\n";
+            // if (mcu_gap_right > 0.0f && wall_gap < 0.5 * mcu_gap_right)
+            //     std::cerr << "[Right] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_right * 1000.0f << " ms\n";
         }
         wall_prev_right = wall_now_right;
-        print_serial_input(serial_data_right, "Right");
-        std::cout << std::endl;
+        // print_serial_input(serial_data_right, "Right");
 
         float local_gp_idx_r = MEP_right.rad2idx(serial_data_right.gp);
-        MEP_right.calcMEP_RT(tilt_angle_r, serial_data_right.speed, local_gp_idx_r, rightMuscles);
+        MEP_right.calcMEP_RT(tilt_angle_r, serial_data_right.walking_speed, local_gp_idx_r, rightMuscles);
         double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0])); //seminem_r
         double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1])); //bifemlh_r
         double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2])); //rect_fem_r
 
         pthread_mutex_lock(&mtxData_);
         time_r                 = serial_data_right.time;
-        walking_velocity_r     = serial_data_right.speed;
+        walking_velocity_r     = serial_data_right.walking_speed;
         gait_phase_index_right = local_gp_idx_r;
         motor_torque_r         = serial_data_right.motor_torque;
         torque_command_r       = serial_data_right.torque_command;
@@ -450,24 +462,23 @@ void Exo_Plugin::serialFeedLeft()
         float mcu_gap_left = serial_data_left.time - serial_data_left.prev_time;
         if (wall_prev_left > 0.0) {
             double wall_gap = wall_now_left - wall_prev_left;
-            if (mcu_gap_left > 0.012f)
-                std::cerr << "[Left] Missed packet, MCU gap: " << mcu_gap_left * 1000.0f << " ms\n";
-            if (mcu_gap_left > 0.0f && wall_gap < 0.5 * mcu_gap_left)
-                std::cerr << "[Left] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_left * 1000.0f << " ms\n";
+            // if (mcu_gap_left > 0.012f)
+            //     std::cerr << "[Left] Missed packet, MCU gap: " << mcu_gap_left * 1000.0f << " ms\n";
+            // if (mcu_gap_left > 0.0f && wall_gap < 0.5 * mcu_gap_left)
+            //     std::cerr << "[Left] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_left * 1000.0f << " ms\n";
         }
         wall_prev_left = wall_now_left;
-        print_serial_input(serial_data_left, "Left");
-        std::cout << std::endl;
+        // print_serial_input(serial_data_left, "Left");
 
         float local_gp_idx_l = MEP_left.rad2idx(serial_data_left.gp);
-        MEP_left.calcMEP_RT(tilt_angle_l, serial_data_left.speed, local_gp_idx_l, leftMuscles);
+        MEP_left.calcMEP_RT(tilt_angle_l, serial_data_left.walking_speed, local_gp_idx_l, leftMuscles);
         double mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
         double mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
         double mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
 
         pthread_mutex_lock(&mtxData_);
         time_l                = serial_data_left.time;
-        walking_velocity_l    = serial_data_left.speed;
+        walking_velocity_l    = serial_data_left.walking_speed;
         gait_phase_index_left = local_gp_idx_l;
         motor_torque_l        = serial_data_left.motor_torque;
         torque_command_l      = serial_data_left.torque_command;

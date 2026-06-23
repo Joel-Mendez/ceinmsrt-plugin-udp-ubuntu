@@ -87,7 +87,7 @@ protected:
     float stride_frequency_r, stride_frequency_l;
 
     // Serial
-    struct MuxPacket { float angle = 0, gp = 0, speed = 0, time = 0, prev_time = 0, torque = 0, torque_command = 0, pos_command = 0, control_mode = 0, motor_pos = 0, motor_vel = 0, motor_torque = 0, theta_max = 0, theta_min = 0, length_leg = 0, stride_frequency = 0; };
+    struct MuxPacket { float angle = 0, gp = 0, time = 0, prev_time = 0, torque = 0, torque_command = 0, pos_command = 0, control_mode = 0, motor_pos = 0, motor_vel = 0, motor_torque = 0, theta_max = 0, theta_min = 0, length_leg = 0, stride_frequency = 0, walking_speed = 0; };
     uint8_t buffer_right[sizeof(MuxPacket)];
     uint8_t buffer_left[sizeof(MuxPacket)];
     void serial_write(int serial_fd, float torque, float prev_time);
