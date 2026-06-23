@@ -1,7 +1,9 @@
 #include "Gait_Phase.h"
 #include <algorithm>
+#include <cmath>
 
 void GaitPhaseEstimate::update(float angle){
+    angle = angle * 180.0f / M_PI;
     // Max Window Update
     while (!maxWindow.empty() && maxWindow.back().first <= angle)
     {
