@@ -83,7 +83,7 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     rclcpp::init(0, nullptr);
     rosNode_ = std::make_shared<rclcpp::Node>("exo_plugin");
     classifierSub_ = rosNode_->create_subscription<std_msgs::msg::String>(
-        "chatter", 10,
+        "/swag/intent/fusion", 10,
         [this](const std_msgs::msg::String::SharedPtr msg) {
             pthread_mutex_lock(&mtxData_);
             classifierOutput_ = msg->data;
@@ -94,7 +94,7 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     pthread_create(&rosThread_, nullptr, rosSpinEntry, this);
 
     std::cout << "  ROS2 node: exo_plugin\n";
-    std::cout << "  Subscribed to: chatter\n";
+    std::cout << "  Subscribed to: /swag/intent/fusion\n";
 
     for (const auto& name : dofName_) {
         dataAngle_[name]  = 0.0;
@@ -383,10 +383,10 @@ void Exo_Plugin::serialFeedRight()
         speed_estimate_r = walkingSpeedEst_right.get_speed(serial_data_right.theta_max, serial_data_right.theta_min, leg_length, serial_data_right.stride_frequency);
 
         gaitPhase_right.update(serial_data_right.angle);
-        static int dbgR = 0;
-        if (++dbgR % 100 == 0)
-            std::cerr << "[GP_R] jetson_max=" << gaitPhase_right.theta_max << " jetson_min=" << gaitPhase_right.theta_min
-                      << "  arduino_max=" << serial_data_right.theta_max << " arduino_min=" << serial_data_right.theta_min << "\n";
+        // static int dbgR = 0;
+        // if (++dbgR % 100 == 0)
+        //     std::cerr << "[GP_R] jetson_max=" << gaitPhase_right.theta_max << " jetson_min=" << gaitPhase_right.theta_min
+        //               << "  arduino_max=" << serial_data_right.theta_max << " arduino_min=" << serial_data_right.theta_min << "\n";
 
         float local_gp_idx_r = MEP_right.rad2idx(serial_data_right.gp);
         MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
@@ -454,10 +454,10 @@ void Exo_Plugin::serialFeedLeft()
         speed_estimate_l = walkingSpeedEst_left.get_speed(serial_data_left.theta_max, serial_data_left.theta_min, leg_length, serial_data_left.stride_frequency);
 
         gaitPhase_left.update(serial_data_left.angle);
-        static int dbgL = 0;
-        if (++dbgL % 100 == 0)
-            std::cerr << "[GP_L] jetson_max=" << gaitPhase_left.theta_max << " jetson_min=" << gaitPhase_left.theta_min
-                      << "  arduino_max=" << serial_data_left.theta_max << " arduino_min=" << serial_data_left.theta_min << "\n";
+        // static int dbgL = 0;
+        // if (++dbgL % 100 == 0)
+        //     std::cerr << "[GP_L] jetson_max=" << gaitPhase_left.theta_max << " jetson_min=" << gaitPhase_left.theta_min
+        //               << "  arduino_max=" << serial_data_left.theta_max << " arduino_min=" << serial_data_left.theta_min << "\n";
 
         float local_gp_idx_l = MEP_left.rad2idx(serial_data_left.gp);
         MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
