@@ -380,9 +380,10 @@ void Exo_Plugin::serialFeedRight()
         wall_prev_right = wall_now_right;
         // print_serial_input(serial_data_right, "Right");
 
-        speed_estimate_r = walkingSpeedEst_right.get_speed(serial_data_right.theta_max, serial_data_right.theta_min, leg_length, serial_data_right.stride_frequency);
-
         gaitPhase_right.update(serial_data_right.angle);
+        theta_max_r = gaitPhase_right.theta_max;
+        theta_min_r = gaitPhase_right.theta_min;
+        speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, serial_data_right.stride_frequency);
 
         float local_gp_idx_r = MEP_right.rad2idx(serial_data_right.gp);
         MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
@@ -399,8 +400,6 @@ void Exo_Plugin::serialFeedRight()
         control_mode_r         = serial_data_right.control_mode;
         motor_pos_r            = serial_data_right.motor_pos;
         motor_vel_r            = serial_data_right.motor_vel;
-        theta_max_r            = serial_data_right.theta_max;
-        theta_min_r            = serial_data_right.theta_min;
         stride_frequency_r     = serial_data_right.stride_frequency;
         dataMEP_[0] = mep0;
         dataMEP_[1] = mep1;
@@ -447,9 +446,10 @@ void Exo_Plugin::serialFeedLeft()
         }
         wall_prev_left = wall_now_left;
         // print_serial_input(serial_data_left, "Left");
-        speed_estimate_l = walkingSpeedEst_left.get_speed(serial_data_left.theta_max, serial_data_left.theta_min, leg_length, serial_data_left.stride_frequency);
-
         gaitPhase_left.update(serial_data_left.angle);
+        theta_max_l = gaitPhase_left.theta_max;
+        theta_min_l = gaitPhase_left.theta_min;
+        speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, serial_data_left.stride_frequency);
 
         float local_gp_idx_l = MEP_left.rad2idx(serial_data_left.gp);
         MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
@@ -466,8 +466,6 @@ void Exo_Plugin::serialFeedLeft()
         control_mode_l        = serial_data_left.control_mode;
         motor_pos_l           = serial_data_left.motor_pos;
         motor_vel_l           = serial_data_left.motor_vel;
-        theta_max_l           = serial_data_left.theta_max;
-        theta_min_l           = serial_data_left.theta_min;
         stride_frequency_l    = serial_data_left.stride_frequency;
         dataMEP_[3] = mep3;
         dataMEP_[4] = mep4;
