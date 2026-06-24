@@ -35,7 +35,7 @@ public:
     void calcCenterValues(float max_pos, float min_pos, float max_vel, float min_vel);
     void calcScalingFactor(float max_pos, float min_pos, float max_vel, float min_vel);
     void calcGaitPhase(float pos, float vel);
-    void updateGaitPhase(float pos, float vel, float time, float pos_max, float pos_min, float vel_max, float vel_min);
+    void updateGaitPhase(float pos, float vel, float time);
     void reset_stride_events();
 private:
 

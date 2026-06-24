@@ -103,15 +103,15 @@ void GaitPhaseEstimate::calcGaitPhase(float pos, float vel){
     gait_phase = std::atan2(y,x);
 }
 
-void GaitPhaseEstimate::updateGaitPhase(float pos, float vel, float time, float pos_max, float pos_min, float vel_max, float vel_min){
+void GaitPhaseEstimate::updateGaitPhase(float pos, float vel, float time){
     updateWindows(pos);
     pos = pos * 180.0f / M_PI;
     calcExtrema(pos, vel, time);
 
     if (center_update_detect) {
         after_first_stride = 1;
-        calcCenterValues(pos_max, pos_min, vel_max, vel_min);
-        calcScalingFactor(pos_max, pos_min, vel_max, vel_min);
+        calcCenterValues(max_hip_pos, min_hip_pos, max_hip_vel, min_hip_vel);
+        calcScalingFactor(max_hip_pos, min_hip_pos, max_hip_vel, min_hip_vel);
     }
 
     if (after_first_stride == 1) {
