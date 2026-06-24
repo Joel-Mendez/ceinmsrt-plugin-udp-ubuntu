@@ -49,7 +49,7 @@ void GaitPhaseEstimate::calcExtrema(float pos, float vel, float time){
     }
 
     // End of  Flexion (~Heel Strike)
-    if(prev_vel >= 0.0 && vel < 0 && (time-hs_time)>= 0.03){
+    if(prev_vel >= 0.0 && vel < 0 && (time-hs_time)>= 0.8){
         max_hip_pos = pos; 
         stride_time = time-hs_time; 
         stride_frequency = 1/stride_time; 
@@ -58,11 +58,17 @@ void GaitPhaseEstimate::calcExtrema(float pos, float vel, float time){
     }
 
     // End of Extension (~Toe off)
-    if(prev_vel <= 0.0 && vel > 0 && (time-to_time)>= 0.03){
+    if(prev_vel <= 0.0 && vel > 0 && (time-to_time)>= 0.8){
         min_hip_pos = pos; 
         to_time = time; 
         swing_detect = 1; 
         stride_detect = 1; 
+    }
+
+    // Center/scaling update trigger (0.03s debounce)
+    if(prev_vel <= 0.0 && vel > 0 && (time - center_update_time_) >= 0.03){
+        center_update_detect = 1;
+        center_update_time_ = time;
     }
 
     prev_pos = pos;
@@ -88,6 +94,10 @@ void GaitPhaseEstimate::calcScalingFactor(float max_pos, float min_pos, float ma
 }
 
 void GaitPhaseEstimate::calcGaitPhase(float pos, float vel){
+    if (scaling_factor == 0) {
+        gait_phase = 0;
+        return;
+    }
     float y = (vel - center_vel);
     float x = -1*(pos - center_angle)*scaling_factor;
     gait_phase = std::atan2(y,x);
@@ -98,7 +108,7 @@ void GaitPhaseEstimate::updateGaitPhase(float pos, float vel, float time, float 
     pos = pos * 180.0f / M_PI;
     calcExtrema(pos, vel, time);
 
-    if (swing_detect) {
+    if (center_update_detect) {
         after_first_stride = 1;
         calcCenterValues(pos_max, pos_min, vel_max, vel_min);
         calcScalingFactor(pos_max, pos_min, vel_max, vel_min);
@@ -112,7 +122,8 @@ void GaitPhaseEstimate::updateGaitPhase(float pos, float vel, float time, float 
 }
 
 void GaitPhaseEstimate::reset_stride_events(){
-    stride_detect = 0; 
-    swing_detect = 0; 
-    stance_detect = 0; 
+    stride_detect = 0;
+    swing_detect = 0;
+    stance_detect = 0;
+    center_update_detect = 0;
 }

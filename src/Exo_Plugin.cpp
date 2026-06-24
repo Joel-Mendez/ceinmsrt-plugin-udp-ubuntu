@@ -385,7 +385,7 @@ void Exo_Plugin::serialFeedRight()
         theta_min_r = gaitPhase_right.theta_min;
         speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, serial_data_right.stride_frequency);
 
-        float local_gp_idx_r = MEP_right.rad2idx(serial_data_right.gp);
+        float local_gp_idx_r = MEP_right.rad2idx(gaitPhase_right.gait_phase);
         MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
         double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0])); //seminem_r
         double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1])); //bifemlh_r
@@ -457,7 +457,7 @@ void Exo_Plugin::serialFeedLeft()
 
 
 
-        float local_gp_idx_l = MEP_left.rad2idx(serial_data_left.gp);
+        float local_gp_idx_l = MEP_left.rad2idx(gaitPhase_left.gait_phase);
         MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
         double mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
         double mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
