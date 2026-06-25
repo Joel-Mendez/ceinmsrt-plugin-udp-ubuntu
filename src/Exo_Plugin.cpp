@@ -165,6 +165,8 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float torque_r = (float)dofTorque[0];
     float torque_l = (float)dofTorque[1];
 
+    std::cout << "R=" << snap_time_r << " L=" << snap_time_l << "\n";
+
     // Serial
     serial_write(serial_fd_right, torque_r, snap_time_r);
     serial_write(serial_fd_left,  torque_l, snap_time_l);
@@ -367,7 +369,6 @@ void Exo_Plugin::serialFeedRight()
     double wall_prev_right = 0.0;
     while (!threadStop_) {
         serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
-        tcflush(serial_fd_right, TCIFLUSH);
         double wall_now_right = rtb::getTime();
         float mcu_gap_right = serial_data_right.time - serial_data_right.prev_time;
         if (wall_prev_right > 0.0) {
@@ -438,7 +439,6 @@ void Exo_Plugin::serialFeedLeft()
     double wall_prev_left = 0.0;
     while (!threadStop_) {
         serial_data_left = serial_read(serial_fd_left, buffer_left, serial_data_left);
-        tcflush(serial_fd_left, TCIFLUSH);
         double wall_now_left = rtb::getTime();
         float mcu_gap_left = serial_data_left.time - serial_data_left.prev_time;
         if (wall_prev_left > 0.0) {
