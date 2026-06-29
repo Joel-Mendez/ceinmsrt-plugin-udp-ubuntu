@@ -104,6 +104,7 @@ protected:
     void serial_write(int serial_fd, float torque, float prev_time);
     void print_serial_input(MuxPacket serial_data, std::string side);
     MuxPacket serial_read(int serial_fd, uint8_t* buffer, MuxPacket serial_data);
+    MuxPacket read_latest(int serial_fd, MuxPacket last);
     std::atomic<int> serial_fd_right{-1}, serial_fd_left{-1};
     void serial_config(int serial_fd);
 
@@ -138,6 +139,9 @@ protected:
     // std::vector<double> dataEMG_        {0, 0, 0, 0, 0, 0};
     std::vector<double> dataMEP_        {0, 0, 0, 0, 0, 0};
     float time_r = 0.f, time_l = 0.f;
+    uint32_t write_counter_ = 0;
+    uint32_t echoed_r_ = 0, echoed_l_ = 0;
+    double last_setdof_time_ = 0.0;
 
     std::map<std::string, double> dataAngle_;
     std::map<std::string, double> dataTorque_;

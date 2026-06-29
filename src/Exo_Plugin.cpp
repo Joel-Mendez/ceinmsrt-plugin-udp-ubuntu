@@ -173,8 +173,17 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 
 
     // Serial
-    serial_write(serial_fd_right, torque_r, snap_time_r);
-    serial_write(serial_fd_left,  torque_l, snap_time_l);
+    double now = rtb::getTime();
+    double dt = (last_setdof_time_ > 0.0) ? (now - last_setdof_time_) : 0.0;
+    last_setdof_time_ = now;
+
+    write_counter_++;
+    serial_write(serial_fd_right, torque_r, (float)write_counter_);
+    serial_write(serial_fd_left,  torque_l, (float)write_counter_);
+    std::cerr << "[dframes] jetson=" << write_counter_
+              << " L=" << echoed_l_ << "(" << (write_counter_ - echoed_l_) << ")"
+              << " R=" << echoed_r_ << "(" << (write_counter_ - echoed_r_) << ")"
+              << " dt=" << (dt * 1000.0) << "ms\n";
 
     // Logging
     logFile << snap_time_r << ","
@@ -367,6 +376,22 @@ Exo_Plugin::MuxPacket Exo_Plugin::serial_read(int serial_fd, uint8_t* buffer, Mu
     return serial_data;
 }
 
+Exo_Plugin::MuxPacket Exo_Plugin::read_latest(int serial_fd, MuxPacket last)
+{
+    uint8_t scratch[4096];
+    int n = read(serial_fd, scratch, sizeof(scratch));
+    if (n <= 0) return last;
+
+    constexpr int pkt_size = (int)sizeof(MuxPacket);
+    for (int i = n - pkt_size - 1; i >= 0; i--) {
+        if (scratch[i] == 0xAA) {
+            std::memcpy(&last, scratch + i + 1, pkt_size);
+            return last;
+        }
+    }
+    return last;
+}
+
 void Exo_Plugin::serialFeedRight()
 {
     while (muscleName_.empty() && !threadStop_) {
@@ -384,22 +409,20 @@ void Exo_Plugin::serialFeedRight()
         std::cerr << std::strerror(errno) << "\n";
     }
     serial_config(serial_fd_right);
+    fcntl(serial_fd_right, F_SETFL, O_NONBLOCK);
 
     MuxPacket serial_data_right;
-    double wall_prev_right = 0.0;
+    struct timespec next_r;
+    clock_gettime(CLOCK_MONOTONIC, &next_r);
+    const long period_ns = 10000000L; // 100 Hz
+
     while (!threadStop_) {
-        serial_data_right = serial_read(serial_fd_right, buffer_right, serial_data_right);
-        double wall_now_right = rtb::getTime();
-        float mcu_gap_right = serial_data_right.time - serial_data_right.prev_time;
-        if (wall_prev_right > 0.0) {
-            double wall_gap = wall_now_right - wall_prev_right;
-            // if (mcu_gap_right > 0.012f)
-            //     std::cerr << "[Right] Missed packet, MCU gap: " << mcu_gap_right * 1000.0f << " ms\n";
-            // if (mcu_gap_right > 0.0f && wall_gap < 0.5 * mcu_gap_right)
-            //     std::cerr << "[Right] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_right * 1000.0f << " ms\n";
-        }
-        wall_prev_right = wall_now_right;
-        // print_serial_input(serial_data_right, "Right");
+        next_r.tv_nsec += period_ns;
+        if (next_r.tv_nsec >= 1000000000L) { next_r.tv_nsec -= 1000000000L; next_r.tv_sec++; }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_r, nullptr);
+
+        serial_data_right = read_latest(serial_fd_right, serial_data_right);
+        echoed_r_ = (uint32_t)serial_data_right.prev_time;
 
         gaitPhase_right.updateGaitPhase(serial_data_right.angle, serial_data_right.hip_vel, serial_data_right.time);
         theta_max_r = gaitPhase_right.theta_max;
@@ -455,22 +478,20 @@ void Exo_Plugin::serialFeedLeft()
         std::cerr << std::strerror(errno) << "\n";
     }
     serial_config(serial_fd_left);
+    fcntl(serial_fd_left, F_SETFL, O_NONBLOCK);
 
     MuxPacket serial_data_left;
-    double wall_prev_left = 0.0;
+    struct timespec next_l;
+    clock_gettime(CLOCK_MONOTONIC, &next_l);
+    const long period_ns = 10000000L; // 100 Hz
+
     while (!threadStop_) {
-        serial_data_left = serial_read(serial_fd_left, buffer_left, serial_data_left);
-        double wall_now_left = rtb::getTime();
-        float mcu_gap_left = serial_data_left.time - serial_data_left.prev_time;
-        if (wall_prev_left > 0.0) {
-            double wall_gap = wall_now_left - wall_prev_left;
-            // if (mcu_gap_left > 0.012f)
-            //     std::cerr << "[Left] Missed packet, MCU gap: " << mcu_gap_left * 1000.0f << " ms\n";
-            // if (mcu_gap_left > 0.0f && wall_gap < 0.5 * mcu_gap_left)
-            //     std::cerr << "[Left] Accumulation, wall: " << wall_gap * 1000.0 << " ms, MCU: " << mcu_gap_left * 1000.0f << " ms\n";
-        }
-        wall_prev_left = wall_now_left;
-        // print_serial_input(serial_data_left, "Left");
+        next_l.tv_nsec += period_ns;
+        if (next_l.tv_nsec >= 1000000000L) { next_l.tv_nsec -= 1000000000L; next_l.tv_sec++; }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_l, nullptr);
+
+        serial_data_left = read_latest(serial_fd_left, serial_data_left);
+        echoed_l_ = (uint32_t)serial_data_left.prev_time;
         gaitPhase_left.updateGaitPhase(serial_data_left.angle, serial_data_left.hip_vel, serial_data_left.time);
         theta_max_l = gaitPhase_left.theta_max;
         theta_min_l = gaitPhase_left.theta_min;
