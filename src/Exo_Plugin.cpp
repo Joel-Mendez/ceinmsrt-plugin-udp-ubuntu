@@ -91,10 +91,13 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
             std::cout << "Classifier: " << msg->data << std::endl;
         }
     );
+    hipJointPub_ = rosNode_->create_publisher<std_msgs::msg::Float32MultiArray>("/swag/sensor/hip_joints", 10);
+    mepPub_      = rosNode_->create_publisher<std_msgs::msg::Float32MultiArray>("/swag/sensor/mep", 10);
     pthread_create(&rosThread_, nullptr, rosSpinEntry, this);
 
     std::cout << "  ROS2 node: exo_plugin\n";
     std::cout << "  Subscribed to: /swag/intent/fusion\n";
+    std::cout << "  Publishing:    /swag/sensor/hip_joints, /swag/sensor/mep\n";
 
     for (const auto& name : dofName_) {
         dataAngle_[name]  = 0.0;
@@ -130,8 +133,9 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 {
     float snap_time_r, snap_time_l;
     float snap_angle_r, snap_angle_l;
+    float snap_hip_vel_r, snap_hip_vel_l;
     float snap_gp_r, snap_gp_l;
-    float snap_motor_r, snap_motor_l; 
+    float snap_motor_r, snap_motor_l;
     float snap_motor_pos_r, snap_motor_pos_l;
     float snap_motor_vel_r, snap_motor_vel_l;
     float snap_torque_command_r, snap_torque_command_l;
@@ -140,14 +144,16 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     double snap_mep[6] = {0};
 
     pthread_mutex_lock(&mtxData_);
-    snap_time_r  = time_r;
-    snap_time_l  = time_l;
-    snap_angle_r = (float)data_[0];
-    snap_angle_l = (float)data_[1];
+    snap_time_r     = time_r;
+    snap_time_l     = time_l;
+    snap_angle_r    = (float)data_[0];
+    snap_angle_l    = (float)data_[1];
+    snap_hip_vel_r  = hip_vel_r_;
+    snap_hip_vel_l  = hip_vel_l_;
     snap_gp_r    = gait_phase_index_right;
     snap_gp_l    = gait_phase_index_left;
     snap_motor_r = motor_torque_r;
-    snap_motor_l = motor_torque_l; 
+    snap_motor_l = motor_torque_l;
     snap_motor_pos_r = motor_pos_r;
     snap_motor_pos_l = motor_pos_l;
     snap_motor_vel_r = motor_vel_r;
@@ -165,7 +171,6 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float torque_r = (float)dofTorque[0];
     float torque_l = (float)dofTorque[1];
 
-    std::cout << "R=" << snap_time_r << " L=" << snap_time_l << "\n";
 
     // Serial
     serial_write(serial_fd_right, torque_r, snap_time_r);
@@ -223,6 +228,21 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
         static int udpErrCount = 0;
         if (++udpErrCount <= 5)
             std::cerr << "[UDP] sendto failed: " << std::strerror(errno) << "\n";
+    }
+
+    // ROS: hip joints [angle_r, angle_l, vel_r, vel_l]
+    {
+        std_msgs::msg::Float32MultiArray hip_msg;
+        hip_msg.data = {snap_angle_r, snap_angle_l, snap_hip_vel_r, snap_hip_vel_l};
+        hipJointPub_->publish(hip_msg);
+    }
+
+    // ROS: MEP values [mep0..mep5]
+    {
+        std_msgs::msg::Float32MultiArray mep_msg;
+        mep_msg.data = {(float)snap_mep[0], (float)snap_mep[1], (float)snap_mep[2],
+                        (float)snap_mep[3], (float)snap_mep[4], (float)snap_mep[5]};
+        mepPub_->publish(mep_msg);
     }
 }
 
@@ -409,7 +429,8 @@ void Exo_Plugin::serialFeedRight()
         dataMEP_[0] = mep0;
         dataMEP_[1] = mep1;
         dataMEP_[2] = mep2;
-        data_[0] = serial_data_right.angle;
+        data_[0]    = serial_data_right.angle;
+        hip_vel_r_  = serial_data_right.hip_vel;
         pthread_mutex_unlock(&mtxData_);
 
         pthread_mutex_lock(&mtxTime_);
@@ -480,7 +501,8 @@ void Exo_Plugin::serialFeedLeft()
         dataMEP_[3] = mep3;
         dataMEP_[4] = mep4;
         dataMEP_[5] = mep5;
-        data_[1] = serial_data_left.angle;
+        data_[1]   = serial_data_left.angle;
+        hip_vel_l_ = serial_data_left.hip_vel;
         pthread_mutex_unlock(&mtxData_);
 
         pthread_mutex_lock(&mtxTime_);

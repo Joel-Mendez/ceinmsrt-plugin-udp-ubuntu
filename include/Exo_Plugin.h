@@ -38,6 +38,7 @@ inline int closesocket(SOCKET s) { return ::close(s); }
 
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
+#include <std_msgs/msg/float32_multi_array.hpp>
 
 class Exo_Plugin : public EmgAndAngleAndComsumerPlugin {
 public:
@@ -162,6 +163,9 @@ protected:
     rclcpp::Node::SharedPtr rosNode_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr classifierSub_;
     std::string classifierOutput_;
+    rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr hipJointPub_;
+    rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr mepPub_;
+    float hip_vel_r_ = 0.f, hip_vel_l_ = 0.f;
 };
 
 #endif
