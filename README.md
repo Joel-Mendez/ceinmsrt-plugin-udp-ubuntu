@@ -1,35 +1,79 @@
-<img src="https://github.com/CEINMS-RT/ceinmsrt-core-cpp/blob/main/logo-ceinms-rt-white-v.png" width="50%" alt="CEINMS-RT logo">
+# Exo Plugin — CEINMS-RT
 
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)]()
+CEINMS-RT plugin for bilateral hip exoskeleton control. Reads hip angle and motor state from two Arduinos over USB serial, computes gait phase and muscle excitation patterns (MEP), and delivers torque commands back to the exo.
 
-CEINMS-RT [installation](https://ceinms-docs.readthedocs.io/en/latest/Installation%20%5BWindows%5D.html) and [use](https://ceinms-docs.readthedocs.io/en/latest/Tutorial%20%5BWindows%5D%5BUbuntu%5D.html).
-Plugin [installation](#installation) and [compilation](https://ceinms-docs.readthedocs.io/en/latest/Compilation%20%5BWindows%5D.html). How to use a [plugin](#how-to-use-it).
+## Architecture
 
-# UDP Plugin
-
-Plugin for sending torque from CEINMS-RT and receiving position and torque (from sensor) via UDP.
-
-# Installing CEINMS-RT Plugin
-- Working from `jetson-orin-nano` branch. New branch:  `udp_plugin`
-- cloning plugin `ceinmsrt-plugin-udp-cpp` repo into corresponding folder `plugin/TorquePositionUDPPlugin`
-
-# Delete and recreate build directory
-```sh
-rm -rf build
-mkdir build
-cd build
+```
+[Arduino R ttyACM0] ──┐
+                       ├─► serialFeed() thread (100 Hz, SCHED_FIFO core 1)
+[Arduino L ttyACM1] ──┘        │
+                                ├─► GaitPhaseEstimate (R + L)
+                                ├─► WalkingSpeedEstimate (R + L)
+                                ├─► MEP_class (R + L)
+                                └─► shared state (mutex-protected)
+                                         │
+CEINMS-RT main loop ◄────────────────────┘
+     │
+     └─► setDofTorque() → serial_write() → [Arduino R + L]
+                        → UDP log packet  → laptop visualizer
+                        → ROS2 /swag/sensor/hip_joints
+                        → CSV log
 ```
 
-# Run cmake with additional flags
-Set `-DCOMPILE_PLUGIN=ON` and `-DCOMPILE_TORQUE_POSITION_UDP_SIMULINK_PLUGIN=ON` (Second flag is dependent on the plugin. Defined in the plugin's cmake file)
+**Serial protocol**
+- TX (Jetson → Arduino): `0xBB` + float torque (4 B) + float counter (4 B) = 9 bytes
+- RX (Arduino → Jetson): `0xAA` + `MuxPacket` (44 bytes)
+- Baud: 115200
+- Both ports opened non-blocking; `read_latest()` drains the RX buffer each tick and keeps only the newest packet.
 
-Run: `cmake ..   -DUSE_GUI=OFF   -DCOMPILE_PLUGIN=ON  -DCOMPILE_EXO_PLUGIN=ON  -DOpenSim_DIR=~/opensim-core/cmake   -Wno-dev   -DCMAKE_CXX_FLAGS="-std=c++14 -w"   -DCALIBRATION_REFLEX=ON   -DCMAKE_BUILD_TYPE=Debug`
+## Dependencies
 
-`cmake --build .`
+- CEINMS-RT core (`XMLIKIDInterpreter`, `XMLExecutionInterpreter`, `FileIO`)
+- ROS2 Humble (`rclcpp`, `std_msgs`)
+- POSIX threads (`pthread`), real-time scheduling (`SCHED_FIFO`)
 
-`sudo cmake --install .`
+## Build
 
-# Run CEINMS-RT
-`./bin/Unix/CEINMS -e ./cfg/LowerLimbModel/executionRT.xml -s ./cfg/LowerLimbModel/data/subjectCalibrated.xml -p ./cfg/LowerLimbModel/data/walk36 -g -t 5 -r ./recordings -v 3`
+Built as part of the CEINMS-RT CMake tree. From the repo root:
 
-Note: remove -p modifier ... add plugin to `executionRT.xml`. 
+```sh
+cmake -B build \
+  -DUSE_GUI=OFF \
+  -DCOMPILE_PLUGIN=ON \
+  -DCOMPILE_EXO_PLUGIN=ON \
+  -DOpenSim_DIR=~/opensim-core/cmake \
+  -DCALIBRATION_REFLEX=ON \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target Exo_Plugin
+```
+
+The plugin is a shared library (`libExo_Plugin.so`) installed into `bin/Unix/`.
+
+## Runtime Requirements
+
+- Run as root or with `CAP_SYS_NICE` for SCHED_FIFO thread scheduling
+- Arduinos on `/dev/ttyACM0` (right) and `/dev/ttyACM1` (left)
+- `dat/` directory alongside the working directory containing `gaussXP.txt`, `regression.txt`, `baseline.txt` (MEP model data)
+- For RT isolation: kernel cmdline `isolcpus=1,2 nohz_full=1,2 rcu_nocbs=1,2`
+
+The `ceinms.service` systemd unit handles RT setup automatically (nvpmodel, jetson_clocks, USB IRQ pinning).
+
+## Supporting Classes
+
+| Class | Files | Purpose |
+|---|---|---|
+| `GaitPhaseEstimate` | `Gait_Phase.h/cpp` | Sliding-window theta_max/min, heel-strike/toe-off detection, gait phase (atan2 in phase plane) |
+| `WalkingSpeedEstimate` | `Walking_Speed_Estimate.h/cpp` | Biomechanical speed estimate from stride length × frequency |
+| `MEP_class` | `MEP_class.h/cpp` | Muscle Excitation Pattern model — quadratic regression over elevation/speed conditions, 15-muscle × 200-sample lookup table |
+
+## Diagnostics
+
+`serial_debug.cpp` is a standalone tool for characterizing serial link latency without running CEINMS-RT:
+
+```sh
+g++ -o serial_debug serial_debug.cpp
+./serial_debug /dev/ttyACM0 /dev/ttyACM1 debug_out.csv
+```
+
+Outputs per-tick frame lag (dFrames = Jetson counter − Arduino echo) for both ports.
