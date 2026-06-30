@@ -6,22 +6,16 @@
 Exo_Plugin::Exo_Plugin()
     : record_(false), outDirectory_("output"), threadStop_(false)
 {
-    // Initialize all mutexes at construction time
-    pthread_mutex_init(&mtxTime_,          nullptr);
-    pthread_mutex_init(&mtxData_,          nullptr);
-    pthread_mutex_init(&mtxDataTorqueID_,  nullptr);
-    // pthread_mutex_init(&mtxDataEMG_,       nullptr);
-    // pthread_mutex_init(&mtxDataMEP_,       nullptr);
+    pthread_mutex_init(&mtxTime_,         nullptr);
+    pthread_mutex_init(&mtxData_,         nullptr);
+    pthread_mutex_init(&mtxDataTorqueID_, nullptr);
 }
 
 Exo_Plugin::~Exo_Plugin()
 {
-    // Destroy mutexes — must be done after all threads are joined
     pthread_mutex_destroy(&mtxTime_);
     pthread_mutex_destroy(&mtxData_);
     pthread_mutex_destroy(&mtxDataTorqueID_);
-    // pthread_mutex_destroy(&mtxDataEMG_);
-    // pthread_mutex_destroy(&mtxDataMEP_);
     delete _xmlInterpreter;
 }
 
@@ -36,22 +30,19 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     port_ = _xmlInterpreter->getPort();
     ip_   = _xmlInterpreter->getIP();
 
-    //Logging
     logFile.open("/home/swag/Desktop/ceinms_data.csv");
 
-    // UDP socket
+    // UDP socket for laptop visualizer
     logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
     if (logSock_ < 0)
         std::cerr << "[UDP] socket() failed: " << std::strerror(errno) << "\n";
     memset(&laptopAddr_, 0, sizeof(laptopAddr_));
     laptopAddr_.sin_family      = AF_INET;
     laptopAddr_.sin_port        = htons(55555);
-    // laptopAddr_.sin_addr.s_addr = inet_addr("10.183.173.45"); // mac davide
-    laptopAddr_.sin_addr.s_addr = inet_addr("100.108.200.24"); //Joel Tailscale
+    laptopAddr_.sin_addr.s_addr = inet_addr("100.108.200.24"); // Joel Tailscale
     std::cout << "[UDP] streaming to " << inet_ntoa(laptopAddr_.sin_addr) << ":55555\n";
 
-
-    // Launch serial threads with SCHED_FIFO real-time scheduling.
+    // Launch serial thread with SCHED_FIFO real-time scheduling.
     // Requires CAP_SYS_NICE (run as root or set in /etc/security/limits.conf).
     auto launch_rt_thread = [](pthread_t* t, void*(*fn)(void*), void* arg, int prio, int core) {
         pthread_attr_t attr;
@@ -75,7 +66,14 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
         pthread_create(&serialThread_, nullptr, serialFeedEntry, this);
     }
 
-    // ROS2
+    // ROS2 — HLC integration point.
+    // This node is the bridge between the plugin and the High Level Controller (HLC).
+    // Subscriptions receive intent/classification from the HLC.
+    // Publishers send sensor data back to the HLC for state estimation and logging.
+    //
+    // TODO: add subscriptions/publishers as new data sources come online, e.g.:
+    //   - Real EMG signals (to replace or run alongside MEP)
+    //   - Data from low-level controller
     rclcpp::init(0, nullptr);
     rosNode_ = std::make_shared<rclcpp::Node>("exo_plugin");
     classifierSub_ = rosNode_->create_subscription<std_msgs::msg::String>(
@@ -84,7 +82,7 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
             pthread_mutex_lock(&mtxData_);
             classifierOutput_ = msg->data;
             pthread_mutex_unlock(&mtxData_);
-            std::cout << "Classifier: " << msg->data << std::endl;
+            std::cout << "Classifier: " << msg->data << "\n";
         }
     );
     hipJointPub_ = rosNode_->create_publisher<std_msgs::msg::Float32MultiArray>("/swag/sensor/hip_joints", 10);
@@ -106,7 +104,6 @@ void Exo_Plugin::rosSpin()
 {
     while (!threadStop_ && rclcpp::ok()) {
         rclcpp::spin_some(rosNode_);
-        // Replaces std::this_thread::sleep_for — using nanosleep directly
         struct timespec ts = {0, 1000000}; // 1 ms
         nanosleep(&ts, nullptr);
     }
@@ -115,14 +112,17 @@ void Exo_Plugin::rosSpin()
 //===========================================================================
 // DATA OUTPUT
 //===========================================================================
-void Exo_Plugin::serial_write(int serial_fd, float torque, float prev_time)
+// PLACEHOLDER — current exo only.
+// Sends a torque command to one Arduino over USB serial.
+// Protocol: 0xBB | float torque (4 B) | float frame_counter (4 B) = 9 bytes.
+// Replace with the pneumatic exo's low-level controller interface (e.g. CAN, EtherCAT, shared-memory IPC).
+void Exo_Plugin::serial_write(int serial_fd, float torque, float frame_counter)
 {
-    uint8_t startByte = 0xBB;
-    uint8_t write_buffer[9];
-    write_buffer[0] = startByte;
-    memcpy(write_buffer + 1, &torque,     sizeof(float));
-    memcpy(write_buffer + 5, &prev_time,  sizeof(float));
-    write(serial_fd, write_buffer, 9);
+    uint8_t buf[9];
+    buf[0] = 0xBB;
+    memcpy(buf + 1, &torque,         sizeof(float));
+    memcpy(buf + 5, &frame_counter,  sizeof(float));
+    write(serial_fd, buf, sizeof(buf));
 }
 
 void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
@@ -140,77 +140,68 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     double snap_mep[6] = {0};
 
     pthread_mutex_lock(&mtxData_);
-    snap_time_r     = time_r;
-    snap_time_l     = time_l;
-    snap_angle_r    = (float)data_[0];
-    snap_angle_l    = (float)data_[1];
-    snap_hip_vel_r  = hip_vel_r_;
-    snap_hip_vel_l  = hip_vel_l_;
-    snap_gp_r    = gait_phase_index_right;
-    snap_gp_l    = gait_phase_index_left;
-    snap_motor_r = motor_torque_r;
-    snap_motor_l = motor_torque_l;
-    snap_motor_pos_r = motor_pos_r;
-    snap_motor_pos_l = motor_pos_l;
-    snap_motor_vel_r = motor_vel_r;
-    snap_motor_vel_l = motor_vel_l;
+    snap_time_r           = time_r;
+    snap_time_l           = time_l;
+    snap_angle_r          = (float)data_[0];
+    snap_angle_l          = (float)data_[1];
+    snap_hip_vel_r        = hip_vel_r_;
+    snap_hip_vel_l        = hip_vel_l_;
+    snap_gp_r             = gait_phase_index_right;
+    snap_gp_l             = gait_phase_index_left;
+    snap_motor_r          = motor_torque_r;
+    snap_motor_l          = motor_torque_l;
+    snap_motor_pos_r      = motor_pos_r;
+    snap_motor_pos_l      = motor_pos_l;
+    snap_motor_vel_r      = motor_vel_r;
+    snap_motor_vel_l      = motor_vel_l;
     snap_torque_command_r = torque_command_r;
     snap_torque_command_l = torque_command_l;
-    snap_pos_command_r = pos_command_r;
-    snap_pos_command_l = pos_command_l;
-    snap_control_mode_r      = control_mode_r;
-    snap_control_mode_l      = control_mode_l;
-
+    snap_pos_command_r    = pos_command_r;
+    snap_pos_command_l    = pos_command_l;
+    snap_control_mode_r   = control_mode_r;
+    snap_control_mode_l   = control_mode_l;
+    // Snapshot MEP values (used as EMG surrogate for logging, UDP, and ROS)
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
 
     float torque_r = (float)dofTorque[0];
     float torque_l = (float)dofTorque[1];
 
-    // Serial
-    double now = rtb::getTime();
-    double dt = (last_setdof_time_ > 0.0) ? (now - last_setdof_time_) : 0.0;
-    last_setdof_time_ = now;
-
     write_counter_++;
     serial_write(serial_fd_right, torque_r, (float)write_counter_);
     serial_write(serial_fd_left,  torque_l, (float)write_counter_);
-    // std::cerr << "[dframes] jetson=" << write_counter_
-    //           << " L=" << echoed_l_ << "(" << (write_counter_ - echoed_l_) << ")"
-    //           << " R=" << echoed_r_ << "(" << (write_counter_ - echoed_r_) << ")"
-    //           << " dt=" << (dt * 1000.0) << "ms\n";
 
-    // Logging
-    logFile << snap_time_r << ","
-            << snap_time_l << ","
-            << snap_angle_r << ","
-            << snap_angle_l << ","
-            << torque_r << ","
-            << torque_l << ","
-            << snap_gp_r << ","
-            << snap_gp_l << ","
-            << speed_estimate_r << ","
-            << speed_estimate_l << ","
-            << snap_mep[0] << ","
-            << snap_mep[1] << ","
-            << snap_mep[2] << ","
-            << snap_mep[3] << ","
-            << snap_mep[4] << ","
-            << snap_mep[5] << ","
+    // CSV log
+    logFile << snap_time_r          << ","
+            << snap_time_l          << ","
+            << snap_angle_r         << ","
+            << snap_angle_l         << ","
+            << torque_r             << ","
+            << torque_l             << ","
+            << snap_gp_r            << ","
+            << snap_gp_l            << ","
+            << speed_estimate_r     << ","
+            << speed_estimate_l     << ","
+            << snap_mep[0]          << ","
+            << snap_mep[1]          << ","
+            << snap_mep[2]          << ","
+            << snap_mep[3]          << ","
+            << snap_mep[4]          << ","
+            << snap_mep[5]          << ","
             << snap_torque_command_r << ","
             << snap_torque_command_l << ","
-            << snap_pos_command_r << ","
-            << snap_pos_command_l << ","
-            << snap_control_mode_r << ","
-            << snap_control_mode_l << ","
-            << snap_motor_pos_r << ","
-            << snap_motor_pos_l << ","
-            << snap_motor_vel_r << ","
-            << snap_motor_vel_l << ","
-            << snap_motor_r << ","
-            << snap_motor_l << "\n";
+            << snap_pos_command_r   << ","
+            << snap_pos_command_l   << ","
+            << snap_control_mode_r  << ","
+            << snap_control_mode_l  << ","
+            << snap_motor_pos_r     << ","
+            << snap_motor_pos_l     << ","
+            << snap_motor_vel_r     << ","
+            << snap_motor_vel_l     << ","
+            << snap_motor_r         << ","
+            << snap_motor_l         << "\n";
 
-    // UDP - For Visualization via Laptop Python Script
+    // UDP visualizer
     LogPacket pkt;
     pkt.angle_r  = snap_angle_r;
     pkt.angle_l  = snap_angle_l;
@@ -226,8 +217,6 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     pkt.mep3     = (float)snap_mep[3];
     pkt.mep4     = (float)snap_mep[4];
     pkt.mep5     = (float)snap_mep[5];
-    // pkt.motor_r = snap_motor_r;
-    // pkt.motor_l = snap_motor_l; 
     if (sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_)) < 0) {
         static int udpErrCount = 0;
         if (++udpErrCount <= 5)
@@ -236,17 +225,17 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
 
     // ROS: hip joints [angle_r, angle_l, vel_r, vel_l]
     {
-        std_msgs::msg::Float32MultiArray hip_msg;
-        hip_msg.data = {snap_angle_r, snap_angle_l, snap_hip_vel_r, snap_hip_vel_l};
-        hipJointPub_->publish(hip_msg);
+        std_msgs::msg::Float32MultiArray msg;
+        msg.data = {snap_angle_r, snap_angle_l, snap_hip_vel_r, snap_hip_vel_l};
+        hipJointPub_->publish(msg);
     }
 
-    // ROS: MEP values [mep0..mep5]
+    // ROS: MEP [mep0..mep5]
     {
-        std_msgs::msg::Float32MultiArray mep_msg;
-        mep_msg.data = {(float)snap_mep[0], (float)snap_mep[1], (float)snap_mep[2],
-                        (float)snap_mep[3], (float)snap_mep[4], (float)snap_mep[5]};
-        mepPub_->publish(mep_msg);
+        std_msgs::msg::Float32MultiArray msg;
+        msg.data = {(float)snap_mep[0], (float)snap_mep[1], (float)snap_mep[2],
+                    (float)snap_mep[3], (float)snap_mep[4], (float)snap_mep[5]};
+        mepPub_->publish(msg);
     }
 }
 
@@ -264,14 +253,14 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapAngle()
     dataSafe = data_;
     pthread_mutex_unlock(&mtxData_);
 
-    for (auto it = dofName_.begin(); it != dofName_.end(); ++it)
-        dataAngle_[*it] = dataSafe[std::distance<std::vector<std::string>::const_iterator>(dofName_.begin(), it)];
+    for (size_t i = 0; i < dofName_.size(); ++i)
+        dataAngle_[dofName_[i]] = dataSafe[i];
 
     static bool printed = false;
     if (!printed && !dofName_.empty()) {
         std::cout << "DOF names: ";
         for (auto& n : dofName_) std::cout << n << " ";
-        std::cout << std::endl;
+        std::cout << "\n";
         printed = true;
     }
     return dataAngle_;
@@ -284,12 +273,16 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapTorque()
     dataSafe = dataTorqueID_;
     pthread_mutex_unlock(&mtxDataTorqueID_);
 
-    for (auto it = dofName_.begin(); it != dofName_.end(); ++it)
-        dataTorque_[*it] = dataSafe[std::distance<std::vector<std::string>::const_iterator>(dofName_.begin(), it)];
+    for (size_t i = 0; i < dofName_.size(); ++i)
+        dataTorque_[dofName_[i]] = dataSafe[i];
 
     return dataTorque_;
 }
 
+// MEP → EMG interface: CEINMS calls this to get muscle excitation inputs.
+// Currently returns MEP model values as a surrogate for real EMG.
+// Future: replace dataMEP_ with real EMG data, or add a runtime toggle to
+// select between MEP, real EMG, or a blended/parallel combination.
 const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
 {
     if (dataEMGMap_.empty() && !muscleName_.empty())
@@ -308,7 +301,7 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
     if (!printed && !muscleName_.empty()) {
         std::cout << "Muscle names: ";
         for (auto& n : muscleName_) std::cout << n << " ";
-        std::cout << std::endl;
+        std::cout << "\n";
         printed = true;
     }
     return dataEMGMap_;
@@ -341,36 +334,15 @@ void Exo_Plugin::serial_config(int serial_fd)
     tty.c_iflag = 0;
     tty.c_oflag = 0;
     tty.c_cc[VMIN]  = 0;
-    tty.c_cc[VTIME] = 1;   // 100 ms timeout so read() returns and threadStop_ can be checked
+    tty.c_cc[VTIME] = 1;  // 100 ms timeout — allows threadStop_ to be checked
     tcsetattr(serial_fd, TCSAFLUSH, &tty);
 }
 
-void Exo_Plugin::print_serial_input(MuxPacket serial_data, std::string side)
-{
-    std::cout << side << " Side -";
-    std::cout << ", time: "       << serial_data.time;
-    std::cout << ", prev_time: "  << serial_data.prev_time;
-    std::cout << ", deltaT: "     << serial_data.time - serial_data.prev_time;
-    std::cout << "\t";
-}
-
-Exo_Plugin::MuxPacket Exo_Plugin::serial_read(int serial_fd, uint8_t* buffer, MuxPacket serial_data)
-{
-    uint8_t startByte = 0;
-    while (startByte != 0xAA && !threadStop_) {
-        int n = read(serial_fd, &startByte, 1);
-        if (n <= 0) continue;
-    }
-
-    int totalRead = 0;
-    while (totalRead < (int)sizeof(MuxPacket) && !threadStop_) {
-        int n = read(serial_fd, buffer + totalRead, sizeof(MuxPacket) - totalRead);
-        if (n > 0) totalRead += n;
-    }
-    std::memcpy(&serial_data, buffer, sizeof(MuxPacket));
-    return serial_data;
-}
-
+// PLACEHOLDER — current exo only.
+// Reads sensor feedback from one Arduino over USB serial.
+// Protocol: scans for 0xAA header, copies trailing MuxPacket (44 B).
+// Scanning backwards finds the last valid frame, discarding stale queued data.
+// Replace with the pneumatic exo's sensor feedback interface.
 Exo_Plugin::MuxPacket Exo_Plugin::read_latest(int serial_fd, MuxPacket last)
 {
     uint8_t scratch[4096];
@@ -387,6 +359,14 @@ Exo_Plugin::MuxPacket Exo_Plugin::read_latest(int serial_fd, MuxPacket last)
     return last;
 }
 
+// PLACEHOLDER — current exo only.
+// 100 Hz thread that polls both Arduinos via USB serial (ttyACM0/ttyACM1).
+// Both ports are read back-to-back in the same tick so right and left data are
+// always from the same logical iteration and timeStamp_ is set once per cycle.
+// For the pneumatic exo: replace the two serial reads and MuxPacket unpacking
+// with calls to the low-level controller's feedback API, then populate the same
+// shared variables (data_, time_r/l, motor_*, gait_phase_index_*, etc.) so the
+// rest of the plugin (gait phase, MEP, CEINMS interface) remains unchanged.
 void Exo_Plugin::serialFeed()
 {
     while (muscleName_.empty() && !threadStop_) {
@@ -418,13 +398,12 @@ void Exo_Plugin::serialFeed()
         if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
         clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
 
-        // Both reads happen in the same tick — O_NONBLOCK so neither blocks
+        // Both reads in the same tick — O_NONBLOCK so neither blocks
         serial_data_right = read_latest(serial_fd_right, serial_data_right);
         serial_data_left  = read_latest(serial_fd_left,  serial_data_left);
-        echoed_r_ = (uint32_t)serial_data_right.prev_time;
-        echoed_l_ = (uint32_t)serial_data_left.prev_time;
 
-        // Right processing
+        // Right: gait phase → speed → MEP
+        // MEP used as EMG surrogate — future: replace or run in parallel with real EMG.
         gaitPhase_right.updateGaitPhase(serial_data_right.angle, serial_data_right.hip_vel, serial_data_right.time);
         theta_max_r      = gaitPhase_right.theta_max;
         theta_min_r      = gaitPhase_right.theta_min;
@@ -435,7 +414,8 @@ void Exo_Plugin::serialFeed()
         double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
         double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
 
-        // Left processing
+        // Left: gait phase → speed → MEP
+        // MEP used as EMG surrogate — future: replace or run in parallel with real EMG.
         gaitPhase_left.updateGaitPhase(serial_data_left.angle, serial_data_left.hip_vel, serial_data_left.time);
         theta_max_l      = gaitPhase_left.theta_max;
         theta_min_l      = gaitPhase_left.theta_min;

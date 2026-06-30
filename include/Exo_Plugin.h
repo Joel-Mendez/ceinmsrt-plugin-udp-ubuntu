@@ -14,15 +14,8 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
-#include <pthread.h>       // replaces <thread> and <mutex>
+#include <pthread.h>
 #include <sched.h>
-
-typedef int SOCKET;
-#ifndef INVALID_SOCKET
-#define INVALID_SOCKET (-1)
-#endif
-inline int closesocket(SOCKET s) { return ::close(s); }
-
 #include <fcntl.h>
 #include <termios.h>
 #include <cerrno>
@@ -67,46 +60,58 @@ public:
     void setRecord(bool record) { record_ = record; }
 
 protected:
-    // MEP
+    // MEP model — currently used as EMG surrogate fed into CEINMS.
+    // Future: replace with real EMG, or toggle between MEP and EMG at runtime.
     MEP_class MEP_right;
     MEP_class MEP_left;
 
-    // Walking speed estimate
     WalkingSpeedEstimate walkingSpeedEst_right;
     WalkingSpeedEstimate walkingSpeedEst_left;
 
-    // Gait phase / angle range estimate
     GaitPhaseEstimate gaitPhase_right;
     GaitPhaseEstimate gaitPhase_left;
 
-    // TODO: make subject_height configurable (XML, runtime setter, etc.)
-    float height = 1.8;
-    float leg_length     = 0.53 * height;  // [m]
-    float speed_estimate_l = 0, speed_estimate_r = 0; // km/h
-    float tilt_angle_r = 0, tilt_angle_l =0;
-    float gait_phase_index_right, gait_phase_index_left;
-    float motor_torque_r, motor_torque_l; 
-    float torque_command_r, torque_command_l;
-    float pos_command_r, pos_command_l;
-    float control_mode_r, control_mode_l;
-    float motor_pos_r, motor_pos_l;
-    float motor_vel_r, motor_vel_l;
-    float theta_max_r, theta_max_l;
-    float theta_min_r, theta_min_l;
-    float stride_frequency_r, stride_frequency_l;
-    float pos_max_r, pos_min_r, vel_max_r, vel_min_r;
-    float pos_max_l, pos_min_l, vel_max_l, vel_min_l;
+    // TODO: make configurable via XML
+    float height     = 1.8f;
+    float leg_length = 0.53f * height;  // [m]
 
-    // Serial
-    struct MuxPacket { float angle = 0, time = 0, prev_time = 0, torque = 0, torque_command = 0, pos_command = 0, control_mode = 0, motor_pos = 0, motor_vel = 0, motor_torque = 0, hip_vel = 0; };
-    uint8_t buffer_right[sizeof(MuxPacket)];
-    uint8_t buffer_left[sizeof(MuxPacket)];
-    void serial_write(int serial_fd, float torque, float prev_time);
-    void print_serial_input(MuxPacket serial_data, std::string side);
-    MuxPacket serial_read(int serial_fd, uint8_t* buffer, MuxPacket serial_data);
+    float speed_estimate_r = 0, speed_estimate_l = 0;  // [km/h]
+    float tilt_angle_r = 0, tilt_angle_l = 0;
+    float gait_phase_index_right = 0, gait_phase_index_left = 0;
+    float motor_torque_r = 0,    motor_torque_l = 0;
+    float torque_command_r = 0,  torque_command_l = 0;
+    float pos_command_r = 0,     pos_command_l = 0;
+    float control_mode_r = 0,    control_mode_l = 0;
+    float motor_pos_r = 0,       motor_pos_l = 0;
+    float motor_vel_r = 0,       motor_vel_l = 0;
+    float theta_max_r = 0,       theta_max_l = 0;
+    float theta_min_r = 0,       theta_min_l = 0;
+    float stride_frequency_r = 0, stride_frequency_l = 0;
+    float pos_max_r = 0, pos_min_r = 0, vel_max_r = 0, vel_min_r = 0;
+    float pos_max_l = 0, pos_min_l = 0, vel_max_l = 0, vel_min_l = 0;
+
+    // PLACEHOLDER — current exo only.
+    // Sensor feedback packet received from each Arduino over USB serial.
+    // Replace fields with whatever the pneumatic exo's low-level controller provides.
+    struct MuxPacket {
+        float angle        = 0;
+        float time         = 0;
+        float prev_time    = 0;  // echoed frame counter from Jetson
+        float torque       = 0;
+        float torque_command = 0;
+        float pos_command  = 0;
+        float control_mode = 0;
+        float motor_pos    = 0;
+        float motor_vel    = 0;
+        float motor_torque = 0;
+        float hip_vel      = 0;
+    };
+
+    void serial_write(int serial_fd, float torque, float frame_counter);
     MuxPacket read_latest(int serial_fd, MuxPacket last);
-    std::atomic<int> serial_fd_right{-1}, serial_fd_left{-1};
     void serial_config(int serial_fd);
+
+    std::atomic<int> serial_fd_right{-1}, serial_fd_left{-1};
 
     // pthreads
     static void* serialFeedEntry(void* arg) {
@@ -123,42 +128,40 @@ protected:
     pthread_t rosThread_;
     std::atomic<bool> threadStop_;
 
-    // UDP
+    // UDP visualizer
     int logSock_;
     struct sockaddr_in laptopAddr_;
-    struct LogPacket { float angle_r, angle_l, torque_r, torque_l, gp_r, gp_l, vel_r, vel_l, mep0, mep1, mep2, mep3, mep4, mep5; };
+    struct LogPacket {
+        float angle_r, angle_l;
+        float torque_r, torque_l;
+        float gp_r, gp_l;
+        float vel_r, vel_l;
+        float mep0, mep1, mep2, mep3, mep4, mep5;
+    };
 
-    // Data
-    std::vector<double> data_           {0, 0};
-    std::vector<double> dataTorqueID_   {0, 0};
-    // std::vector<double> dataEMG_        {0, 0, 0, 0, 0, 0};
-    std::vector<double> dataMEP_        {0, 0, 0, 0, 0, 0};
+    // Shared data (protected by mtxData_ unless noted)
+    std::vector<double> data_         {0, 0};   // hip angles [r, l]
+    std::vector<double> dataTorqueID_ {0, 0};
+    std::vector<double> dataMEP_      {0, 0, 0, 0, 0, 0};  // MEP surrogate for EMG — see GetDataMapEMG()
     float time_r = 0.f, time_l = 0.f;
     uint32_t write_counter_ = 0;
-    uint32_t echoed_r_ = 0, echoed_l_ = 0;
-    double last_setdof_time_ = 0.0;
 
     std::map<std::string, double> dataAngle_;
     std::map<std::string, double> dataTorque_;
     std::map<std::string, double> dataEMGMap_;
-    double timeStamp_ = 0.01, timeNow_ = 0.01;
+    double timeStamp_ = 0.01, timeNow_ = 0.01;  // timeStamp_ protected by mtxTime_
 
-    // pthread mutexes (replaces std::mutex)
     pthread_mutex_t mtxTime_;
     pthread_mutex_t mtxData_;
     pthread_mutex_t mtxDataTorqueID_;
-    // pthread_mutex_t mtxDataEMG_;
-    // pthread_mutex_t mtxDataMEP_;
 
-    // Config
     XMLInterpreter* _xmlInterpreter;
     int port_;
     std::string ip_, outDirectory_;
     std::vector<std::string> dofName_, muscleName_;
     bool record_;
-    std::ofstream logFile; 
-    
-    // ROS
+    std::ofstream logFile;
+
     rclcpp::Node::SharedPtr rosNode_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr classifierSub_;
     std::string classifierOutput_;
