@@ -70,13 +70,9 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
         return rc;
     };
 
-    if (launch_rt_thread(&serialThreadRight_, serialFeedRightEntry, this, 80, 2) != 0) {
-        std::cerr << "serialFeedRight: RT thread failed (need root or CAP_SYS_NICE), falling back to default scheduling\n";
-        pthread_create(&serialThreadRight_, nullptr, serialFeedRightEntry, this);
-    }
-    if (launch_rt_thread(&serialThreadLeft_,  serialFeedLeftEntry,  this, 80, 1) != 0) {
-        std::cerr << "serialFeedLeft: RT thread failed (need root or CAP_SYS_NICE), falling back to default scheduling\n";
-        pthread_create(&serialThreadLeft_, nullptr, serialFeedLeftEntry, this);
+    if (launch_rt_thread(&serialThread_, serialFeedEntry, this, 80, 1) != 0) {
+        std::cerr << "serialFeed: RT thread failed (need root or CAP_SYS_NICE), falling back to default scheduling\n";
+        pthread_create(&serialThread_, nullptr, serialFeedEntry, this);
     }
 
     // ROS2
@@ -171,7 +167,6 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float torque_r = (float)dofTorque[0];
     float torque_l = (float)dofTorque[1];
 
-
     // Serial
     double now = rtb::getTime();
     double dt = (last_setdof_time_ > 0.0) ? (now - last_setdof_time_) : 0.0;
@@ -180,10 +175,10 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     write_counter_++;
     serial_write(serial_fd_right, torque_r, (float)write_counter_);
     serial_write(serial_fd_left,  torque_l, (float)write_counter_);
-    std::cerr << "[dframes] jetson=" << write_counter_
-              << " L=" << echoed_l_ << "(" << (write_counter_ - echoed_l_) << ")"
-              << " R=" << echoed_r_ << "(" << (write_counter_ - echoed_r_) << ")"
-              << " dt=" << (dt * 1000.0) << "ms\n";
+    // std::cerr << "[dframes] jetson=" << write_counter_
+    //           << " L=" << echoed_l_ << "(" << (write_counter_ - echoed_l_) << ")"
+    //           << " R=" << echoed_r_ << "(" << (write_counter_ - echoed_r_) << ")"
+    //           << " dt=" << (dt * 1000.0) << "ms\n";
 
     // Logging
     logFile << snap_time_r << ","
@@ -392,48 +387,64 @@ Exo_Plugin::MuxPacket Exo_Plugin::read_latest(int serial_fd, MuxPacket last)
     return last;
 }
 
-void Exo_Plugin::serialFeedRight()
+void Exo_Plugin::serialFeed()
 {
     while (muscleName_.empty() && !threadStop_) {
-        struct timespec ts = {0, 100000}; // 100 us poll interval waiting for muscleName_
+        struct timespec ts = {0, 100000};
         nanosleep(&ts, nullptr);
     }
     if (threadStop_) return;
 
-    std::vector<std::string> rightMuscles(muscleName_.begin(), muscleName_.begin() + 3);
+    std::vector<std::string> rightMuscles(muscleName_.begin(),     muscleName_.begin() + 3);
+    std::vector<std::string> leftMuscles (muscleName_.begin() + 3, muscleName_.begin() + 6);
 
-    const char* serial_port_right = "/dev/ttyACM0";
-    serial_fd_right = open(serial_port_right, O_RDWR);
-    if (serial_fd_right < 0) {
-        std::cerr << "Failed to open serial port for right hip\n";
-        std::cerr << std::strerror(errno) << "\n";
-    }
+    serial_fd_right = open("/dev/ttyACM0", O_RDWR);
+    if (serial_fd_right < 0) std::cerr << "Failed to open right serial port: " << std::strerror(errno) << "\n";
     serial_config(serial_fd_right);
     fcntl(serial_fd_right, F_SETFL, O_NONBLOCK);
 
-    MuxPacket serial_data_right;
-    struct timespec next_r;
-    clock_gettime(CLOCK_MONOTONIC, &next_r);
+    serial_fd_left = open("/dev/ttyACM1", O_RDWR);
+    if (serial_fd_left < 0) std::cerr << "Failed to open left serial port: " << std::strerror(errno) << "\n";
+    serial_config(serial_fd_left);
+    fcntl(serial_fd_left, F_SETFL, O_NONBLOCK);
+
+    MuxPacket serial_data_right, serial_data_left;
+    struct timespec next;
+    clock_gettime(CLOCK_MONOTONIC, &next);
     const long period_ns = 10000000L; // 100 Hz
 
     while (!threadStop_) {
-        next_r.tv_nsec += period_ns;
-        if (next_r.tv_nsec >= 1000000000L) { next_r.tv_nsec -= 1000000000L; next_r.tv_sec++; }
-        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_r, nullptr);
+        next.tv_nsec += period_ns;
+        if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
 
+        // Both reads happen in the same tick — O_NONBLOCK so neither blocks
         serial_data_right = read_latest(serial_fd_right, serial_data_right);
+        serial_data_left  = read_latest(serial_fd_left,  serial_data_left);
         echoed_r_ = (uint32_t)serial_data_right.prev_time;
+        echoed_l_ = (uint32_t)serial_data_left.prev_time;
 
+        // Right processing
         gaitPhase_right.updateGaitPhase(serial_data_right.angle, serial_data_right.hip_vel, serial_data_right.time);
-        theta_max_r = gaitPhase_right.theta_max;
-        theta_min_r = gaitPhase_right.theta_min;
+        theta_max_r      = gaitPhase_right.theta_max;
+        theta_min_r      = gaitPhase_right.theta_min;
         speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, gaitPhase_right.stride_frequency);
-
         float local_gp_idx_r = MEP_right.rad2idx(gaitPhase_right.gait_phase);
         MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
-        double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0])); //seminem_r
-        double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1])); //bifemlh_r
-        double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2])); //rect_fem_r
+        double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
+        double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
+        double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
+
+        // Left processing
+        gaitPhase_left.updateGaitPhase(serial_data_left.angle, serial_data_left.hip_vel, serial_data_left.time);
+        theta_max_l      = gaitPhase_left.theta_max;
+        theta_min_l      = gaitPhase_left.theta_min;
+        speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
+        float local_gp_idx_l = MEP_left.rad2idx(gaitPhase_left.gait_phase);
+        MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
+        double mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
+        double mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
+        double mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
 
         pthread_mutex_lock(&mtxData_);
         time_r                 = serial_data_right.time;
@@ -454,58 +465,7 @@ void Exo_Plugin::serialFeedRight()
         dataMEP_[2] = mep2;
         data_[0]    = serial_data_right.angle;
         hip_vel_r_  = serial_data_right.hip_vel;
-        pthread_mutex_unlock(&mtxData_);
 
-        pthread_mutex_lock(&mtxTime_);
-        pthread_mutex_unlock(&mtxTime_);
-    }
-}
-
-void Exo_Plugin::serialFeedLeft()
-{
-    while (muscleName_.empty() && !threadStop_) {
-        struct timespec ts = {0, 100000};
-        nanosleep(&ts, nullptr);
-    }
-    if (threadStop_) return;
-
-    std::vector<std::string> leftMuscles(muscleName_.begin() + 3, muscleName_.begin() + 6);
-
-    const char* serial_port_left = "/dev/ttyACM1";
-    serial_fd_left = open(serial_port_left, O_RDWR);
-    if (serial_fd_left < 0) {
-        std::cerr << "Failed to open serial port for left hip\n";
-        std::cerr << std::strerror(errno) << "\n";
-    }
-    serial_config(serial_fd_left);
-    fcntl(serial_fd_left, F_SETFL, O_NONBLOCK);
-
-    MuxPacket serial_data_left;
-    struct timespec next_l;
-    clock_gettime(CLOCK_MONOTONIC, &next_l);
-    const long period_ns = 10000000L; // 100 Hz
-
-    while (!threadStop_) {
-        next_l.tv_nsec += period_ns;
-        if (next_l.tv_nsec >= 1000000000L) { next_l.tv_nsec -= 1000000000L; next_l.tv_sec++; }
-        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_l, nullptr);
-
-        serial_data_left = read_latest(serial_fd_left, serial_data_left);
-        echoed_l_ = (uint32_t)serial_data_left.prev_time;
-        gaitPhase_left.updateGaitPhase(serial_data_left.angle, serial_data_left.hip_vel, serial_data_left.time);
-        theta_max_l = gaitPhase_left.theta_max;
-        theta_min_l = gaitPhase_left.theta_min;
-        speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
-
-
-
-        float local_gp_idx_l = MEP_left.rad2idx(gaitPhase_left.gait_phase);
-        MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
-        double mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
-        double mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
-        double mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
-
-        pthread_mutex_lock(&mtxData_);
         time_l                = serial_data_left.time;
         gait_phase_index_left = local_gp_idx_l;
         motor_torque_l        = serial_data_left.motor_torque;
@@ -528,7 +488,6 @@ void Exo_Plugin::serialFeedLeft()
 
         pthread_mutex_lock(&mtxTime_);
         timeStamp_ = rtb::getTime();
-        // timeStamp_ = timeStamp_ + .01;
         pthread_mutex_unlock(&mtxTime_);
     }
 }
@@ -540,8 +499,7 @@ void Exo_Plugin::stop()
 {
     threadStop_ = true;
 
-    pthread_join(serialThreadRight_, nullptr);
-    pthread_join(serialThreadLeft_,  nullptr);
+    pthread_join(serialThread_, nullptr);
 
     if (serial_fd_right >= 0) close(serial_fd_right);
     if (serial_fd_left  >= 0) close(serial_fd_left);

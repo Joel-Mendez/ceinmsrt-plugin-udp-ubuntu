@@ -109,22 +109,17 @@ protected:
     void serial_config(int serial_fd);
 
     // pthreads
-    static void* serialFeedRightEntry(void* arg) {
-        static_cast<Exo_Plugin*>(arg)->serialFeedRight(); return nullptr;
-    }
-    static void* serialFeedLeftEntry(void* arg) {
-        static_cast<Exo_Plugin*>(arg)->serialFeedLeft();  return nullptr;
+    static void* serialFeedEntry(void* arg) {
+        static_cast<Exo_Plugin*>(arg)->serialFeed(); return nullptr;
     }
     static void* rosSpinEntry(void* arg) {
-        static_cast<Exo_Plugin*>(arg)->rosSpin();         return nullptr;
+        static_cast<Exo_Plugin*>(arg)->rosSpin(); return nullptr;
     }
 
-    void serialFeedRight();
-    void serialFeedLeft();
+    void serialFeed();
     void rosSpin();
 
-    pthread_t serialThreadRight_;
-    pthread_t serialThreadLeft_;
+    pthread_t serialThread_;
     pthread_t rosThread_;
     std::atomic<bool> threadStop_;
 
