@@ -5,6 +5,7 @@
 #include <vector>
 #include <map>
 #include <cstring>
+#include <cmath>
 #include <iostream>
 #include <fstream>
 #include <atomic>
@@ -82,6 +83,7 @@ protected:
     float torque_command_r = 0,  torque_command_l = 0;
     float pos_command_r = 0,     pos_command_l = 0;
     float control_mode_r = 0,    control_mode_l = 0;
+    float control_state_r = 0,   control_state_l = 0;
     float motor_pos_r = 0,       motor_pos_l = 0;
     float motor_vel_r = 0,       motor_vel_l = 0;
     float theta_max_r = 0,       theta_max_l = 0;
@@ -92,19 +94,21 @@ protected:
 
     // PLACEHOLDER — current exo only.
     // Sensor feedback packet received from each Arduino over USB serial.
+    // Field order must match the Arduino's send order exactly (raw memcpy).
     // Replace fields with whatever the pneumatic exo's low-level controller provides.
     struct MuxPacket {
-        float angle        = 0;
-        float time         = 0;
-        float prev_time    = 0;  // echoed frame counter from Jetson
-        float torque       = 0;
+        float hip_pos        = 0;
+        float hip_vel        = 0;
+        float time           = 0;
+        float ceinms_torque  = 0;
+        float control_mode   = 0;
+        float control_state  = 0;
         float torque_command = 0;
-        float pos_command  = 0;
-        float control_mode = 0;
-        float motor_pos    = 0;
-        float motor_vel    = 0;
-        float motor_torque = 0;
-        float hip_vel      = 0;
+        float pos_command    = 0;
+        float motor_pos      = 0;
+        float motor_vel      = 0;
+        float motor_torque   = 0;
+        float echo           = 0;  // echoes back whatever the Jetson last sent (frame counter, or any variable for round-trip diagnostics)
     };
 
     void serial_write(int serial_fd, float torque, float frame_counter);
@@ -112,6 +116,47 @@ protected:
     void serial_config(int serial_fd);
 
     std::atomic<int> serial_fd_right{-1}, serial_fd_left{-1};
+
+    // Set by serialFeed() each 100 Hz tick: true if the packet's `.time`
+    // (Arduino's own clock) advanced from the previous frame, false if it's
+    // unchanged (stale — no new sample since last tick). Read by
+    // setDofTorque() to decide whether to hold the last commanded torque
+    // instead of writing a fresh one.
+    std::atomic<bool> freshRight_{true}, freshLeft_{true};
+    float lastTorque_r_ = 0.f, lastTorque_l_ = 0.f;  // setDofTorque() only, single-threaded
+
+    // 2nd-order Butterworth lowpass (Direct Form I biquad, Q = 1/sqrt(2) for
+    // a maximally-flat passband). Used only to smooth the torque value sent
+    // to the UDP visualizer / CSV — does NOT feed the actual serial_write()
+    // torque command sent to the Arduinos.
+    struct ButterworthLPF {
+        float b0, b1, b2, a1, a2;
+        float x1 = 0.f, x2 = 0.f, y1 = 0.f, y2 = 0.f;
+
+        ButterworthLPF(float cutoffHz, float sampleHz) {
+            constexpr float kPi = 3.14159265358979323846f;
+            constexpr float kQ  = 0.70710678f;  // 1/sqrt(2) -> Butterworth response
+            float w0     = 2.f * kPi * cutoffHz / sampleHz;
+            float cosw0  = std::cos(w0), sinw0 = std::sin(w0);
+            float alpha  = sinw0 / (2.f * kQ);
+            float a0     = 1.f + alpha;
+            b0 = ((1.f - cosw0) / 2.f) / a0;
+            b1 = (1.f - cosw0) / a0;
+            b2 = b0;
+            a1 = (-2.f * cosw0) / a0;
+            a2 = (1.f - alpha) / a0;
+        }
+
+        float process(float x) {
+            float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = x;
+            y2 = y1; y1 = y;
+            return y;
+        }
+    };
+    // setDofTorque() only, single-threaded. 5 Hz cutoff @ fixed 100 Hz sample rate.
+    ButterworthLPF torqueFiltR_{5.f, 100.f}, torqueFiltL_{5.f, 100.f};
+    float torqueFilt_r_ = 0.f, torqueFilt_l_ = 0.f;
 
     // pthreads
     static void* serialFeedEntry(void* arg) {

@@ -137,6 +137,7 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float snap_torque_command_r, snap_torque_command_l;
     float snap_pos_command_r, snap_pos_command_l;
     float snap_control_mode_r, snap_control_mode_l;
+    float snap_control_state_r, snap_control_state_l;
     double snap_mep[6] = {0};
 
     pthread_mutex_lock(&mtxData_);
@@ -160,22 +161,47 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     snap_pos_command_l    = pos_command_l;
     snap_control_mode_r   = control_mode_r;
     snap_control_mode_l   = control_mode_l;
+    snap_control_state_r  = control_state_r;
+    snap_control_state_l  = control_state_l;
     // Snapshot MEP values (used as EMG surrogate for logging, UDP, and ROS)
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
 
-    float torque_r = (float)dofTorque[0];
-    float torque_l = (float)dofTorque[1];
+    // If either side missed a fresh packet this tick, hold both torques at
+    // their last commanded value instead of writing a fresh command computed
+    // from stale/desynced sensor data. Both are frozen together (not just the
+    // stale side) since gait phase / MEP depend on right and left being from
+    // the same synchronized cycle.
+    bool fresh = freshRight_.load(std::memory_order_relaxed) &&
+                 freshLeft_.load(std::memory_order_relaxed);
+
+    float torque_r, torque_l;
+    if (fresh) {
+        torque_r = (float)dofTorque[0];
+        torque_l = (float)dofTorque[1];
+        lastTorque_r_ = torque_r;
+        lastTorque_l_ = torque_l;
+    } else {
+        torque_r = lastTorque_r_;
+        torque_l = lastTorque_l_;
+    }
 
     write_counter_++;
     serial_write(serial_fd_right, torque_r, (float)write_counter_);
     serial_write(serial_fd_left,  torque_l, (float)write_counter_);
+
+    // 2nd-order Butterworth lowpass (5 Hz cutoff, 100 Hz sample rate) — for
+    // the UDP visualizer / CSV only, does not affect the torque command just sent above.
+    torqueFilt_r_ = torqueFiltR_.process(torque_r);
+    torqueFilt_l_ = torqueFiltL_.process(torque_l);
 
     // CSV log
     logFile << snap_time_r          << ","
             << snap_time_l          << ","
             << snap_angle_r         << ","
             << snap_angle_l         << ","
+            << snap_hip_vel_r       << ","
+            << snap_hip_vel_l       << ","
             << torque_r             << ","
             << torque_l             << ","
             << snap_gp_r            << ","
@@ -194,12 +220,16 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << snap_pos_command_l   << ","
             << snap_control_mode_r  << ","
             << snap_control_mode_l  << ","
+            << snap_control_state_r << ","
+            << snap_control_state_l << ","
             << snap_motor_pos_r     << ","
             << snap_motor_pos_l     << ","
             << snap_motor_vel_r     << ","
             << snap_motor_vel_l     << ","
             << snap_motor_r         << ","
-            << snap_motor_l         << "\n";
+            << snap_motor_l         << ","
+            << torqueFilt_r_        << ","
+            << torqueFilt_l_        << "\n";
 
     // UDP visualizer
     LogPacket pkt;
@@ -340,8 +370,11 @@ void Exo_Plugin::serial_config(int serial_fd)
 
 // PLACEHOLDER — current exo only.
 // Reads sensor feedback from one Arduino over USB serial.
-// Protocol: scans for 0xAA header, copies trailing MuxPacket (44 B).
+// Protocol: scans for 0xAA header, copies trailing MuxPacket (48 B).
 // Scanning backwards finds the last valid frame, discarding stale queued data.
+// If nothing new arrived (or no valid header is found), returns `last`
+// unchanged — the caller detects staleness itself by comparing `.time`
+// (the Arduino's own clock) against the previous frame.
 // Replace with the pneumatic exo's sensor feedback interface.
 Exo_Plugin::MuxPacket Exo_Plugin::read_latest(int serial_fd, MuxPacket last)
 {
@@ -398,13 +431,20 @@ void Exo_Plugin::serialFeed()
         if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
         clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
 
-        // Both reads in the same tick — O_NONBLOCK so neither blocks
+        // Both reads in the same tick — O_NONBLOCK so neither blocks.
+        // Staleness is based on the Arduino's own clock: if `.time` didn't
+        // advance from the previous frame, the Arduino re-sent (or we
+        // re-read) the same sample rather than a new one.
+        float prev_time_r = serial_data_right.time;
+        float prev_time_l = serial_data_left.time;
         serial_data_right = read_latest(serial_fd_right, serial_data_right);
         serial_data_left  = read_latest(serial_fd_left,  serial_data_left);
+        freshRight_.store(serial_data_right.time != prev_time_r, std::memory_order_relaxed);
+        freshLeft_.store(serial_data_left.time  != prev_time_l, std::memory_order_relaxed);
 
         // Right: gait phase → speed → MEP
         // MEP used as EMG surrogate — future: replace or run in parallel with real EMG.
-        gaitPhase_right.updateGaitPhase(serial_data_right.angle, serial_data_right.hip_vel, serial_data_right.time);
+        gaitPhase_right.updateGaitPhase(serial_data_right.hip_pos, serial_data_right.hip_vel, serial_data_right.time);
         theta_max_r      = gaitPhase_right.theta_max;
         theta_min_r      = gaitPhase_right.theta_min;
         speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, gaitPhase_right.stride_frequency);
@@ -416,7 +456,7 @@ void Exo_Plugin::serialFeed()
 
         // Left: gait phase → speed → MEP
         // MEP used as EMG surrogate — future: replace or run in parallel with real EMG.
-        gaitPhase_left.updateGaitPhase(serial_data_left.angle, serial_data_left.hip_vel, serial_data_left.time);
+        gaitPhase_left.updateGaitPhase(serial_data_left.hip_pos, serial_data_left.hip_vel, serial_data_left.time);
         theta_max_l      = gaitPhase_left.theta_max;
         theta_min_l      = gaitPhase_left.theta_min;
         speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
@@ -433,6 +473,7 @@ void Exo_Plugin::serialFeed()
         torque_command_r       = serial_data_right.torque_command;
         pos_command_r          = serial_data_right.pos_command;
         control_mode_r         = serial_data_right.control_mode;
+        control_state_r        = serial_data_right.control_state;
         motor_pos_r            = serial_data_right.motor_pos;
         motor_vel_r            = serial_data_right.motor_vel;
         stride_frequency_r     = gaitPhase_right.stride_frequency;
@@ -443,7 +484,7 @@ void Exo_Plugin::serialFeed()
         dataMEP_[0] = mep0;
         dataMEP_[1] = mep1;
         dataMEP_[2] = mep2;
-        data_[0]    = serial_data_right.angle;
+        data_[0]    = serial_data_right.hip_pos;
         hip_vel_r_  = serial_data_right.hip_vel;
 
         time_l                = serial_data_left.time;
@@ -452,6 +493,7 @@ void Exo_Plugin::serialFeed()
         torque_command_l      = serial_data_left.torque_command;
         pos_command_l         = serial_data_left.pos_command;
         control_mode_l        = serial_data_left.control_mode;
+        control_state_l       = serial_data_left.control_state;
         motor_pos_l           = serial_data_left.motor_pos;
         motor_vel_l           = serial_data_left.motor_vel;
         stride_frequency_l    = gaitPhase_left.stride_frequency;
@@ -462,7 +504,7 @@ void Exo_Plugin::serialFeed()
         dataMEP_[3] = mep3;
         dataMEP_[4] = mep4;
         dataMEP_[5] = mep5;
-        data_[1]   = serial_data_left.angle;
+        data_[1]   = serial_data_left.hip_pos;
         hip_vel_l_ = serial_data_left.hip_vel;
         pthread_mutex_unlock(&mtxData_);
 
