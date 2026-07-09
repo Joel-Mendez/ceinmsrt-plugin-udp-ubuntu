@@ -30,6 +30,8 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     port_ = _xmlInterpreter->getPort();
     ip_   = _xmlInterpreter->getIP();
 
+    pluginStartTime_ = rtb::getTime();
+
     logFile.open("/home/swag/Desktop/ceinms_data.csv");
 
     // UDP socket for laptop visualizer
@@ -39,8 +41,14 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     memset(&laptopAddr_, 0, sizeof(laptopAddr_));
     laptopAddr_.sin_family      = AF_INET;
     laptopAddr_.sin_port        = htons(55555);
-    laptopAddr_.sin_addr.s_addr = inet_addr("100.108.200.24"); // Joel Tailscale
-    std::cout << "[UDP] streaming to " << inet_ntoa(laptopAddr_.sin_addr) << ":55555\n";
+    laptopAddr_.sin_addr.s_addr = inet_addr("100.96.175.108"); // Joel Tailscale (thinkpad)
+    std::cout << "[UDP] streaming setDofTorque() (tick-indexed) to " << inet_ntoa(laptopAddr_.sin_addr) << ":55555\n";
+
+    memset(&laptopAddr2_, 0, sizeof(laptopAddr2_));
+    laptopAddr2_.sin_family      = AF_INET;
+    laptopAddr2_.sin_port        = htons(55556);
+    laptopAddr2_.sin_addr.s_addr = inet_addr("100.96.175.108");
+    std::cout << "[UDP] streaming serialFeed() (per-frame) to " << inet_ntoa(laptopAddr2_.sin_addr) << ":55556\n";
 
     // Launch serial thread with SCHED_FIFO real-time scheduling.
     // Requires CAP_SYS_NICE (run as root or set in /etc/security/limits.conf).
@@ -138,6 +146,7 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     float snap_pos_command_r, snap_pos_command_l;
     float snap_control_mode_r, snap_control_mode_l;
     float snap_control_state_r, snap_control_state_l;
+    float snap_echo_r, snap_echo_l;
     double snap_mep[6] = {0};
 
     pthread_mutex_lock(&mtxData_);
@@ -163,19 +172,22 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     snap_control_mode_l   = control_mode_l;
     snap_control_state_r  = control_state_r;
     snap_control_state_l  = control_state_l;
+    snap_echo_r           = echo_r_;
+    snap_echo_l           = echo_l_;
     // Snapshot MEP values (used as EMG surrogate for logging, UDP, and ROS)
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
 
-    // If either side missed a fresh packet this tick, hold both torques at
-    // their last commanded value instead of writing a fresh command computed
-    // from stale/desynced sensor data. Both are frozen together (not just the
-    // stale side) since gait phase / MEP depend on right and left being from
-    // the same synchronized cycle.
+    // Hold-on-stale behavior is DISABLED for now — always write CEINMS's
+    // freshly computed dofTorque, even on a stale tick, to let the stalls
+    // (and their effect on commanded torque) occur unmitigated. See
+    // conversation: this reintroduces the original torque-noise mechanism
+    // at roughly the Check 9/10 stale-tick rate (~0.8-1.3%, ~1/sec at
+    // 100Hz) — not to be run with the exo physically loaded/worn.
+    float torque_r, torque_l;
+    /*
     bool fresh = freshRight_.load(std::memory_order_relaxed) &&
                  freshLeft_.load(std::memory_order_relaxed);
-
-    float torque_r, torque_l;
     if (fresh) {
         torque_r = (float)dofTorque[0];
         torque_l = (float)dofTorque[1];
@@ -185,6 +197,11 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
         torque_r = lastTorque_r_;
         torque_l = lastTorque_l_;
     }
+    */
+    torque_r = (float)dofTorque[0];
+    torque_l = (float)dofTorque[1];
+    lastTorque_r_ = torque_r;
+    lastTorque_l_ = torque_l;
 
     write_counter_++;
     serial_write(serial_fd_right, torque_r, (float)write_counter_);
@@ -231,7 +248,10 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << torqueFilt_r_        << ","
             << torqueFilt_l_        << "\n";
 
-    // UDP visualizer
+    // UDP visualizer — back to setDofTorque()'s own cadence (outside the RT
+    // thread). The serialFeed()-thread version (per-frame, with fresh_r/l)
+    // is preserved commented-out at the bottom of serialFeed() rather than
+    // removed, in case it's wanted again later.
     LogPacket pkt;
     pkt.angle_r  = snap_angle_r;
     pkt.angle_l  = snap_angle_l;
@@ -247,6 +267,13 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     pkt.mep3     = (float)snap_mep[3];
     pkt.mep4     = (float)snap_mep[4];
     pkt.mep5     = (float)snap_mep[5];
+    pkt.arduino_time_r = snap_time_r;
+    pkt.arduino_time_l = snap_time_l;
+    pkt.jetson_time    = (float)(rtb::getTime() - pluginStartTime_);
+    pkt.count_r        = snap_echo_r;
+    pkt.count_l        = snap_echo_l;
+    pkt.fresh_r        = freshRight_.load(std::memory_order_relaxed) ? 1.f : 0.f;
+    pkt.fresh_l        = freshLeft_.load(std::memory_order_relaxed)  ? 1.f : 0.f;
     if (sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_)) < 0) {
         static int udpErrCount = 0;
         if (++udpErrCount <= 5)
@@ -370,26 +397,46 @@ void Exo_Plugin::serial_config(int serial_fd)
 
 // PLACEHOLDER — current exo only.
 // Reads sensor feedback from one Arduino over USB serial.
-// Protocol: scans for 0xAA header, copies trailing MuxPacket (48 B).
-// Scanning backwards finds the last valid frame, discarding stale queued data.
-// If nothing new arrived (or no valid header is found), returns `last`
-// unchanged — the caller detects staleness itself by comparing `.time`
-// (the Arduino's own clock) against the previous frame.
+// Protocol: 0xAA header + MuxPacket (48 B) + 0xEE footer = 50 B/frame.
+// framer.buf/head persist across calls so a partial trailing frame carries
+// over instead of being discarded. Any byte that doesn't start a valid
+// header+footer pair is dropped and resync continues one byte at a time.
+// Returns every confirmed frame found since the last call, in arrival
+// order (usually 0 or 1 per 10ms tick, occasionally more on a USB
+// delivery burst) — callers must process every returned frame, not just
+// the last one, or they'll see a stall-then-jump even though the
+// Arduino's own samples are uniformly spaced.
 // Replace with the pneumatic exo's sensor feedback interface.
-Exo_Plugin::MuxPacket Exo_Plugin::read_latest(int serial_fd, MuxPacket last)
+int Exo_Plugin::read_all(int serial_fd, SerialFramer& framer, MuxPacket* out, int maxOut)
 {
-    uint8_t scratch[4096];
-    int n = read(serial_fd, scratch, sizeof(scratch));
-    if (n <= 0) return last;
+    constexpr int pkt_size   = (int)sizeof(MuxPacket);  // 48 B payload (12 floats)
+    constexpr int frame_size = pkt_size + 2;            // header + payload + footer = 50 B
 
-    constexpr int pkt_size = (int)sizeof(MuxPacket);
-    for (int i = n - pkt_size - 1; i >= 0; i--) {
-        if (scratch[i] == 0xAA) {
-            std::memcpy(&last, scratch + i + 1, pkt_size);
-            return last;
+    int n = read(serial_fd, framer.buf + framer.head, sizeof(framer.buf) - framer.head);
+    if (n > 0) framer.head += n;
+
+    int count = 0;
+    while (framer.head >= frame_size) {
+        if (framer.buf[0] != 0xAA) {
+            std::memmove(framer.buf, framer.buf + 1, framer.head - 1);
+            framer.head -= 1;
+            continue;
+        }
+
+        if (framer.buf[1 + pkt_size] == 0xEE) {
+            if (count < maxOut) {
+                std::memcpy(&out[count], framer.buf + 1, pkt_size);
+                count++;
+            }
+            std::memmove(framer.buf, framer.buf + frame_size, framer.head - frame_size);
+            framer.head -= frame_size;
+        } else {
+            std::memmove(framer.buf, framer.buf + 1, framer.head - 1);
+            framer.head -= 1;
         }
     }
-    return last;
+
+    return count;  // 0 if no frame was confirmed this call
 }
 
 // PLACEHOLDER — current exo only.
@@ -426,45 +473,126 @@ void Exo_Plugin::serialFeed()
     clock_gettime(CLOCK_MONOTONIC, &next);
     const long period_ns = 10000000L; // 100 Hz
 
+    // Declared outside the tick loop so a tick with zero fresh frames
+    // (nR/nL == 0) holds the previous outputs instead of resetting —
+    // mirrors what read_all() itself already does for serial_data_right/left.
+    float local_gp_idx_r = 0.f, local_gp_idx_l = 0.f;
+    double mep0 = 0, mep1 = 0, mep2 = 0, mep3 = 0, mep4 = 0, mep5 = 0;
+
+    // Re-added temporarily: same per-CONFIRMED-FRAME shape as the earlier
+    // Check 7/8 diagLog, to directly compare against those baselines now
+    // that sendto() (UDP visualizer) runs inside this same thread's tick.
+    std::ofstream diagLog("/home/swag/Desktop/serialfeed_frame_diag.csv");
+    diagLog << std::fixed << std::setprecision(6);
+    diagLog << "side,time,dt,pos,vel,jtime,echo\n";
+    float diagLastTimeR = 0.f, diagLastTimeL = 0.f;
+
     while (!threadStop_) {
         next.tv_nsec += period_ns;
         if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
         clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
 
-        // Both reads in the same tick — O_NONBLOCK so neither blocks.
-        // Staleness is based on the Arduino's own clock: if `.time` didn't
-        // advance from the previous frame, the Arduino re-sent (or we
-        // re-read) the same sample rather than a new one.
-        float prev_time_r = serial_data_right.time;
-        float prev_time_l = serial_data_left.time;
-        serial_data_right = read_latest(serial_fd_right, serial_data_right);
-        serial_data_left  = read_latest(serial_fd_left,  serial_data_left);
-        freshRight_.store(serial_data_right.time != prev_time_r, std::memory_order_relaxed);
-        freshLeft_.store(serial_data_left.time  != prev_time_l, std::memory_order_relaxed);
+        // read_all() returns EVERY confirmed frame since the last call, not
+        // just the newest. Both reads happen in the same tick — O_NONBLOCK
+        // so neither blocks.
+        MuxPacket framesR[kMaxFramesPerTick], framesL[kMaxFramesPerTick];
+        int nR = read_all(serial_fd_right, framerR_, framesR, kMaxFramesPerTick);
+        int nL = read_all(serial_fd_left,  framerL_, framesL, kMaxFramesPerTick);
+        freshRight_.store(nR > 0, std::memory_order_relaxed);
+        freshLeft_.store(nL > 0, std::memory_order_relaxed);
 
+        // UDP visualizer, per-frame version — sends to laptopAddr2_ (port
+        // 55556), a SEPARATE stream from setDofTorque()'s (port 55555,
+        // laptopAddr_), so both can run side by side and be compared
+        // directly: this one should look clean, setDofTorque()'s should
+        // still show the tick-indexed jitter until that boundary is fixed
+        // too.
+        auto sendVizPacket = [&](bool freshIsRight, const MuxPacket& freshP) {
+            LogPacket pkt;
+            if (freshIsRight) {
+                pkt.angle_r        = freshP.hip_pos;
+                pkt.torque_r       = freshP.motor_torque;
+                pkt.gp_r           = local_gp_idx_r;
+                pkt.vel_r          = speed_estimate_r;
+                pkt.mep0 = (float)mep0; pkt.mep1 = (float)mep1; pkt.mep2 = (float)mep2;
+                pkt.arduino_time_r = freshP.time;
+                pkt.count_r        = freshP.echo;
+
+                pkt.angle_l        = serial_data_left.hip_pos;
+                pkt.torque_l       = serial_data_left.motor_torque;
+                pkt.gp_l           = local_gp_idx_l;
+                pkt.vel_l          = speed_estimate_l;
+                pkt.mep3 = (float)mep3; pkt.mep4 = (float)mep4; pkt.mep5 = (float)mep5;
+                pkt.arduino_time_l = serial_data_left.time;
+                pkt.count_l        = serial_data_left.echo;
+            } else {
+                pkt.angle_l        = freshP.hip_pos;
+                pkt.torque_l       = freshP.motor_torque;
+                pkt.gp_l           = local_gp_idx_l;
+                pkt.vel_l          = speed_estimate_l;
+                pkt.mep3 = (float)mep3; pkt.mep4 = (float)mep4; pkt.mep5 = (float)mep5;
+                pkt.arduino_time_l = freshP.time;
+                pkt.count_l        = freshP.echo;
+
+                pkt.angle_r        = serial_data_right.hip_pos;
+                pkt.torque_r       = serial_data_right.motor_torque;
+                pkt.gp_r           = local_gp_idx_r;
+                pkt.vel_r          = speed_estimate_r;
+                pkt.mep0 = (float)mep0; pkt.mep1 = (float)mep1; pkt.mep2 = (float)mep2;
+                pkt.arduino_time_r = serial_data_right.time;
+                pkt.count_r        = serial_data_right.echo;
+            }
+            pkt.fresh_r     = freshIsRight ? 1.f : 0.f;
+            pkt.fresh_l     = freshIsRight ? 0.f : 1.f;
+            pkt.jetson_time = (float)(rtb::getTime() - pluginStartTime_);
+            if (sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr2_, sizeof(laptopAddr2_)) < 0) {
+                static int udpErrCount = 0;
+                if (++udpErrCount <= 5)
+                    std::cerr << "[UDP-thread] sendto failed: " << std::strerror(errno) << "\n";
+            }
+        };
+
+        // Advance the gait/MEP estimators once per REAL frame, in arrival
+        // order — not once per tick — so they see the Arduino's own
+        // uniform sample spacing instead of an occasional stall-then-
+        // double-step when more than one frame arrives between ticks.
         // Right: gait phase → speed → MEP
         // MEP used as EMG surrogate — future: replace or run in parallel with real EMG.
-        gaitPhase_right.updateGaitPhase(serial_data_right.hip_pos, serial_data_right.hip_vel, serial_data_right.time);
-        theta_max_r      = gaitPhase_right.theta_max;
-        theta_min_r      = gaitPhase_right.theta_min;
-        speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, gaitPhase_right.stride_frequency);
-        float local_gp_idx_r = MEP_right.rad2idx(gaitPhase_right.gait_phase);
-        MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
-        double mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
-        double mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
-        double mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
+        for (int i = 0; i < nR; i++) {
+            const MuxPacket& p = framesR[i];
+            diagLog << "right," << p.time << ',' << (p.time - diagLastTimeR) << ',' << p.hip_pos << ',' << p.hip_vel << ',' << rtb::getTime() << ',' << p.echo << '\n';
+            diagLastTimeR = p.time;
+            gaitPhase_right.updateGaitPhase(p.hip_pos, p.hip_vel, p.time);
+            theta_max_r      = gaitPhase_right.theta_max;
+            theta_min_r      = gaitPhase_right.theta_min;
+            speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, gaitPhase_right.stride_frequency);
+            local_gp_idx_r   = MEP_right.rad2idx(gaitPhase_right.gait_phase);
+            MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
+            mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
+            mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
+            mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
+            sendVizPacket(true, p);
+        }
+        if (nR > 0) serial_data_right = framesR[nR - 1];
 
         // Left: gait phase → speed → MEP
         // MEP used as EMG surrogate — future: replace or run in parallel with real EMG.
-        gaitPhase_left.updateGaitPhase(serial_data_left.hip_pos, serial_data_left.hip_vel, serial_data_left.time);
-        theta_max_l      = gaitPhase_left.theta_max;
-        theta_min_l      = gaitPhase_left.theta_min;
-        speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
-        float local_gp_idx_l = MEP_left.rad2idx(gaitPhase_left.gait_phase);
-        MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
-        double mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
-        double mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
-        double mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
+        for (int i = 0; i < nL; i++) {
+            const MuxPacket& p = framesL[i];
+            diagLog << "left," << p.time << ',' << (p.time - diagLastTimeL) << ',' << p.hip_pos << ',' << p.hip_vel << ',' << rtb::getTime() << ',' << p.echo << '\n';
+            diagLastTimeL = p.time;
+            gaitPhase_left.updateGaitPhase(p.hip_pos, p.hip_vel, p.time);
+            theta_max_l      = gaitPhase_left.theta_max;
+            theta_min_l      = gaitPhase_left.theta_min;
+            speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
+            local_gp_idx_l   = MEP_left.rad2idx(gaitPhase_left.gait_phase);
+            MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
+            mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
+            mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
+            mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
+            sendVizPacket(false, p);
+        }
+        if (nL > 0) serial_data_left = framesL[nL - 1];
 
         pthread_mutex_lock(&mtxData_);
         time_r                 = serial_data_right.time;
@@ -486,6 +614,14 @@ void Exo_Plugin::serialFeed()
         dataMEP_[2] = mep2;
         data_[0]    = serial_data_right.hip_pos;
         hip_vel_r_  = serial_data_right.hip_vel;
+        echo_r_     = serial_data_right.echo;
+
+        // timeStamp_ now tracks the right Arduino's own clock (serial_data_right.time)
+        // instead of the Jetson wall clock, set at the same point pos is updated so
+        // both come from the same snapshot of serial_data_right.
+        pthread_mutex_lock(&mtxTime_);
+        timeStamp_ = serial_data_right.time;
+        pthread_mutex_unlock(&mtxTime_);
 
         time_l                = serial_data_left.time;
         gait_phase_index_left = local_gp_idx_l;
@@ -506,11 +642,44 @@ void Exo_Plugin::serialFeed()
         dataMEP_[5] = mep5;
         data_[1]   = serial_data_left.hip_pos;
         hip_vel_l_ = serial_data_left.hip_vel;
+        echo_l_    = serial_data_left.echo;
         pthread_mutex_unlock(&mtxData_);
 
-        pthread_mutex_lock(&mtxTime_);
-        timeStamp_ = rtb::getTime();
-        pthread_mutex_unlock(&mtxTime_);
+        // Once-per-TICK version — point-samples whatever's current, so it
+        // repeats (0ms) on a tick with no fresh frame and jumps (20ms+) on
+        // the next real one. Superseded by the per-frame sendVizPacket()
+        // above, kept commented for comparison.
+        /*
+        {
+            LogPacket pkt;
+            pkt.angle_r  = serial_data_right.hip_pos;
+            pkt.angle_l  = serial_data_left.hip_pos;
+            pkt.torque_r = serial_data_right.motor_torque;
+            pkt.torque_l = serial_data_left.motor_torque;
+            pkt.gp_r     = local_gp_idx_r;
+            pkt.gp_l     = local_gp_idx_l;
+            pkt.vel_r    = speed_estimate_r;
+            pkt.vel_l    = speed_estimate_l;
+            pkt.mep0     = (float)mep0;
+            pkt.mep1     = (float)mep1;
+            pkt.mep2     = (float)mep2;
+            pkt.mep3     = (float)mep3;
+            pkt.mep4     = (float)mep4;
+            pkt.mep5     = (float)mep5;
+            pkt.arduino_time_r = serial_data_right.time;
+            pkt.arduino_time_l = serial_data_left.time;
+            pkt.jetson_time    = (float)(rtb::getTime() - pluginStartTime_);
+            pkt.count_r        = serial_data_right.echo;
+            pkt.count_l        = serial_data_left.echo;
+            pkt.fresh_r        = 1.f;
+            pkt.fresh_l        = 1.f;
+            if (sendto(logSock_, &pkt, sizeof(pkt), 0, (sockaddr*)&laptopAddr_, sizeof(laptopAddr_)) < 0) {
+                static int udpErrCount = 0;
+                if (++udpErrCount <= 5)
+                    std::cerr << "[UDP-thread] sendto failed: " << std::strerror(errno) << "\n";
+            }
+        }
+        */
     }
 }
 

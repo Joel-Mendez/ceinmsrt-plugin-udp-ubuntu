@@ -80,6 +80,7 @@ protected:
     float tilt_angle_r = 0, tilt_angle_l = 0;
     float gait_phase_index_right = 0, gait_phase_index_left = 0;
     float motor_torque_r = 0,    motor_torque_l = 0;
+    float echo_r_ = 0,           echo_l_ = 0;  // round-trip counter, mtxData_-protected like the rest of this block
     float torque_command_r = 0,  torque_command_l = 0;
     float pos_command_r = 0,     pos_command_l = 0;
     float control_mode_r = 0,    control_mode_l = 0;
@@ -111,11 +112,25 @@ protected:
         float echo           = 0;  // echoes back whatever the Jetson last sent (frame counter, or any variable for round-trip diagnostics)
     };
 
+    // Persistent per-port framer: buf/head carry bytes that don't yet form
+    // a complete, validated frame over to the NEXT call instead of
+    // discarding them, so byte alignment is never re-guessed from scratch.
+    struct SerialFramer {
+        uint8_t buf[4096];
+        int     head = 0;  // number of valid, not-yet-consumed bytes currently in buf
+    };
+
+    // read_all() returns EVERY confirmed frame since the last call, in
+    // order, up to maxOut — never just the newest — so the caller can
+    // process each real Arduino sample instead of silently dropping any
+    // extra frame that arrived in the same tick.
+    static constexpr int kMaxFramesPerTick = 8;
     void serial_write(int serial_fd, float torque, float frame_counter);
-    MuxPacket read_latest(int serial_fd, MuxPacket last);
+    int read_all(int serial_fd, SerialFramer& framer, MuxPacket* out, int maxOut);
     void serial_config(int serial_fd);
 
     std::atomic<int> serial_fd_right{-1}, serial_fd_left{-1};
+    SerialFramer framerR_, framerL_;
 
     // Set by serialFeed() each 100 Hz tick: true if the packet's `.time`
     // (Arduino's own clock) advanced from the previous frame, false if it's
@@ -175,13 +190,24 @@ protected:
 
     // UDP visualizer
     int logSock_;
-    struct sockaddr_in laptopAddr_;
+    struct sockaddr_in laptopAddr_;   // port 55555 — setDofTorque()'s stream (tick-indexed)
+    struct sockaddr_in laptopAddr2_;  // port 55556 — serialFeed()'s stream (per-frame)
     struct LogPacket {
         float angle_r, angle_l;
         float torque_r, torque_l;
         float gp_r, gp_l;
         float vel_r, vel_l;
         float mep0, mep1, mep2, mep3, mep4, mep5;
+        float arduino_time_r, arduino_time_l;
+        float jetson_time;
+        float count_r, count_l;
+        // 1 if THIS packet's send was triggered by that side's frame just
+        // arriving (its fields are fresh this packet); 0 if that side's
+        // fields are reused/last-known because the OTHER side triggered
+        // the send. Exactly one of these is 1 per packet. Filter on this
+        // before diffing arduino_time_r/l — every packet carries both
+        // sides' fields, but only one side updates per send.
+        float fresh_r, fresh_l;
     };
 
     // Shared data (protected by mtxData_ unless noted)
@@ -199,6 +225,13 @@ protected:
     pthread_mutex_t mtxTime_;
     pthread_mutex_t mtxData_;
     pthread_mutex_t mtxDataTorqueID_;
+
+    // Session-start wall-clock reference, captured once in init(). UDP
+    // packet's jetson_time is sent relative to this instead of raw epoch
+    // seconds — at raw epoch magnitude (~1.78e9) a float32's resolution is
+    // only ~128s, so a 10ms tick-to-tick change is completely invisible
+    // once truncated from double to float for the packet.
+    double pluginStartTime_ = 0.0;
 
     XMLInterpreter* _xmlInterpreter;
     int port_;
