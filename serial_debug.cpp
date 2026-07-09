@@ -34,7 +34,14 @@ struct Row
 {
     const char* side;
     float time, pos, vel, echo;
+    double wall;  // jetson wall-clock time when the frame was confirmed (arrival time)
 };
+
+double wallTime()
+{
+    using namespace std::chrono;
+    return duration<double>(system_clock::now().time_since_epoch()).count();
+}
 
 std::mutex qMutex;
 std::condition_variable qCv;
@@ -47,6 +54,42 @@ std::deque<Row> queue_;
 std::mutex q2Mutex;
 std::condition_variable q2Cv;
 std::deque<Row> queue2_;
+
+// Same 9-byte protocol as the real plugin's Exo_Plugin::serial_write():
+// 0xBB header + torque (4B float) + frame_counter (4B float). Torque is
+// always 0 here — this bench only cares about giving the Arduino a fresh
+// counter to echo back, not commanding anything.
+void serialWrite(int fd, float torque, float frame_counter)
+{
+    uint8_t buf[9];
+    buf[0] = 0xBB;
+    memcpy(buf + 1, &torque,        sizeof(float));
+    memcpy(buf + 5, &frame_counter, sizeof(float));
+    write(fd, buf, sizeof(buf));
+}
+
+// Sends an incrementing counter to both Arduinos at 100Hz, mirroring the
+// real plugin's setDofTorque() write cadence, so runArduino()'s decoded
+// `echo` field has a live, ever-advancing value to reflect back instead of
+// whatever's left over from a previous session.
+void writerLoop(int fdRight, int fdLeft)
+{
+    struct timespec next;
+    clock_gettime(CLOCK_MONOTONIC, &next);
+    const long period_ns = 10000000L; // 100 Hz
+    uint32_t counter = 0;
+
+    while (true)
+    {
+        next.tv_nsec += period_ns;
+        if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
+
+        counter++;
+        serialWrite(fdRight, 0.f, (float)counter);
+        serialWrite(fdLeft,  0.f, (float)counter);
+    }
+}
 
 int openSerial(const char* port)
 {
@@ -119,9 +162,10 @@ void runArduino(int fd, const char* side)
             memmove(buf, buf + FRAME, head - FRAME); // drop the confirmed frame
             head -= FRAME;
 
+            double now = wallTime();
             {
                 std::lock_guard<std::mutex> lock(qMutex);
-                queue_.push_back(Row{side, time, hip_pos, hip_vel, echo});
+                queue_.push_back(Row{side, time, hip_pos, hip_vel, echo, now});
             }
             qCv.notify_one();
         }
@@ -139,10 +183,12 @@ void runArduino(int fd, const char* side)
 void downstreamConsumer()
 {
     std::ofstream csv("serial_debug_downstream_poll_log.csv");
-    csv << std::fixed << std::setprecision(4);
-    csv << "side,arduino_time,dt,pos,vel\n";
+    csv << std::fixed << std::setprecision(6);
+    csv << "side,arduino_time,dt,pos,vel,jtime,djtime,echo,dcount\n";
 
     float lastTimeRight = 0, lastTimeLeft = 0;
+    double lastWallRight = 0, lastWallLeft = 0;
+    float lastEchoRight = 0, lastEchoLeft = 0;
 
     while (true)
     {
@@ -159,7 +205,16 @@ void downstreamConsumer()
             float dt = r.time - lastTime;
             lastTime = r.time;
 
-            csv << r.side << ',' << r.time << ',' << dt << ',' << r.pos << ',' << r.vel << std::endl;
+            double& lastWall = (r.side[0] == 'r') ? lastWallRight : lastWallLeft;
+            double djtime = r.wall - lastWall;
+            lastWall = r.wall;
+
+            float& lastEcho = (r.side[0] == 'r') ? lastEchoRight : lastEchoLeft;
+            float dcount = r.echo - lastEcho;
+            lastEcho = r.echo;
+
+            csv << r.side << ',' << r.time << ',' << dt << ',' << r.pos << ',' << r.vel << ','
+                << r.wall << ',' << djtime << ',' << r.echo << ',' << dcount << "\n";
         }
     }
 }
@@ -167,8 +222,8 @@ void downstreamConsumer()
 int main()
 {
     std::ofstream csv("serial_debug_eventdriven_log.csv");
-    csv << std::fixed << std::setprecision(4);
-    csv << "side,arduino_time,dt,pos,vel\n";
+    csv << std::fixed << std::setprecision(6);
+    csv << "side,arduino_time,dt,pos,vel,jtime,djtime,echo,dcount\n";
 
     int fdRight = openSerial("/dev/serial/by-id/usb-Arduino_LLC_Arduino_MKR_WiFi_1010_84E6EF3E5030574B412E3120FF17261A-if00");
     int fdLeft  = openSerial("/dev/serial/by-id/usb-Arduino_LLC_Arduino_MKR_WiFi_1010_031C7B5550305733502E3120FF0B210F-if00");
@@ -178,10 +233,15 @@ int main()
     tRight.detach();
     tLeft.detach();
 
+    std::thread tWriter(writerLoop, fdRight, fdLeft);
+    tWriter.detach();
+
     std::thread tDownstream(downstreamConsumer);
     tDownstream.detach();
 
     float lastTimeRight = 0, lastTimeLeft = 0;
+    double lastWallRight = 0, lastWallLeft = 0;
+    float lastEchoRight = 0, lastEchoLeft = 0;
 
     while (true)
     {
@@ -198,7 +258,16 @@ int main()
             float dt = r.time - lastTime;
             lastTime = r.time;
 
-            csv << r.side << ',' << r.time << ',' << dt << ',' << r.pos << ',' << r.vel << std::endl;
+            double& lastWall = (r.side[0] == 'r') ? lastWallRight : lastWallLeft;
+            double djtime = r.wall - lastWall;
+            lastWall = r.wall;
+
+            float& lastEcho = (r.side[0] == 'r') ? lastEchoRight : lastEchoLeft;
+            float dcount = r.echo - lastEcho;
+            lastEcho = r.echo;
+
+            csv << r.side << ',' << r.time << ',' << dt << ',' << r.pos << ',' << r.vel << ','
+                << r.wall << ',' << djtime << ',' << r.echo << ',' << dcount << "\n";
 
             {
                 std::lock_guard<std::mutex> lock(q2Mutex);
