@@ -178,6 +178,25 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
 
+    // Consumption-side log: UNDEDUPED — one row per setDofTorque() CALL,
+    // whether or not snap_time_r actually changed since the last call, so
+    // repeat-calls-on-stale-data show up directly as diff_timestamp==0
+    // instead of being silently skipped. Shows how often setDofTorque() is
+    // actually called relative to how often the value it reads updates.
+    {
+        static std::ofstream tsConsLog("/home/swag/Desktop/timestamp_setdoftorque_log.csv");
+        static bool tsConsLogHeaderWritten = false;
+        if (!tsConsLogHeaderWritten) {
+            tsConsLog << std::fixed << std::setprecision(2);
+            tsConsLog << "jtime,timestamp_value,diff_timestamp\n";
+            tsConsLogHeaderWritten = true;
+        }
+        static float tsConsLastValue = 0.f;
+        float diff = snap_time_r - tsConsLastValue;
+        tsConsLastValue = snap_time_r;
+        tsConsLog << (rtb::getTime() - pluginStartTime_) << ',' << snap_time_r << ',' << diff << '\n';
+    }
+
     // Hold-on-stale behavior is DISABLED for now — always write CEINMS's
     // freshly computed dofTorque, even on a stale tick, to let the stalls
     // (and their effect on commanded torque) occur unmitigated. See
@@ -487,6 +506,15 @@ void Exo_Plugin::serialFeed()
     diagLog << "side,time,dt,pos,vel,jtime,echo\n";
     float diagLastTimeR = 0.f, diagLastTimeL = 0.f;
 
+    // Production-side timeStamp_ update log — true per-frame ground truth
+    // (written inside the right-side per-frame loop below, same placement
+    // as diagLog), not once per tick. Paired with the consumption-side log
+    // in setDofTorque() to see the real production->consumption gap.
+    std::ofstream tsProdLog("/home/swag/Desktop/timestamp_thread_log.csv");
+    tsProdLog << std::fixed << std::setprecision(2);
+    tsProdLog << "jtime,timestamp_value,diff_timestamp\n";
+    float tsLogLastValue = 0.f;
+
     while (!threadStop_) {
         next.tv_nsec += period_ns;
         if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
@@ -562,6 +590,11 @@ void Exo_Plugin::serialFeed()
             const MuxPacket& p = framesR[i];
             diagLog << "right," << p.time << ',' << (p.time - diagLastTimeR) << ',' << p.hip_pos << ',' << p.hip_vel << ',' << rtb::getTime() << ',' << p.echo << '\n';
             diagLastTimeR = p.time;
+            {
+                float diff = p.time - tsLogLastValue;
+                tsLogLastValue = p.time;
+                tsProdLog << (rtb::getTime() - pluginStartTime_) << ',' << p.time << ',' << diff << '\n';
+            }
             gaitPhase_right.updateGaitPhase(p.hip_pos, p.hip_vel, p.time);
             theta_max_r      = gaitPhase_right.theta_max;
             theta_min_r      = gaitPhase_right.theta_min;
@@ -571,6 +604,42 @@ void Exo_Plugin::serialFeed()
             mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
             mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
             mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
+
+            // Published per FRAME now, not once per tick — so a burst tick
+            // (nR>1) actually writes every intermediate frame's data to
+            // shared state at some point, instead of only the last frame
+            // ever reaching timeStamp_/data_[]/etc. Still overwritten by
+            // the next frame's publish moments later within the same tick,
+            // but no longer structurally impossible for a reader to catch.
+            pthread_mutex_lock(&mtxData_);
+            time_r                 = p.time;
+            gait_phase_index_right = local_gp_idx_r;
+            motor_torque_r         = p.motor_torque;
+            torque_command_r       = p.torque_command;
+            pos_command_r          = p.pos_command;
+            control_mode_r         = p.control_mode;
+            control_state_r        = p.control_state;
+            motor_pos_r            = p.motor_pos;
+            motor_vel_r            = p.motor_vel;
+            stride_frequency_r     = gaitPhase_right.stride_frequency;
+            pos_max_r              = gaitPhase_right.max_hip_pos;
+            pos_min_r              = gaitPhase_right.min_hip_pos;
+            vel_max_r              = gaitPhase_right.max_hip_vel;
+            vel_min_r              = gaitPhase_right.min_hip_vel;
+            dataMEP_[0] = mep0;
+            dataMEP_[1] = mep1;
+            dataMEP_[2] = mep2;
+            data_[0]    = p.hip_pos;
+            hip_vel_r_  = p.hip_vel;
+            echo_r_     = p.echo;
+            pthread_mutex_unlock(&mtxData_);
+
+            // timeStamp_ tracks the right Arduino's own clock, published at
+            // the same point (same frame) as pos above.
+            pthread_mutex_lock(&mtxTime_);
+            timeStamp_ = p.time;
+            pthread_mutex_unlock(&mtxTime_);
+
             sendVizPacket(true, p);
         }
         if (nR > 0) serial_data_right = framesR[nR - 1];
@@ -590,60 +659,34 @@ void Exo_Plugin::serialFeed()
             mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
             mep4 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[1]));
             mep5 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[2]));
+
+            // Published per FRAME, same reasoning as the right loop above.
+            pthread_mutex_lock(&mtxData_);
+            time_l                = p.time;
+            gait_phase_index_left = local_gp_idx_l;
+            motor_torque_l        = p.motor_torque;
+            torque_command_l      = p.torque_command;
+            pos_command_l         = p.pos_command;
+            control_mode_l        = p.control_mode;
+            control_state_l       = p.control_state;
+            motor_pos_l           = p.motor_pos;
+            motor_vel_l           = p.motor_vel;
+            stride_frequency_l    = gaitPhase_left.stride_frequency;
+            pos_max_l             = gaitPhase_left.max_hip_pos;
+            pos_min_l             = gaitPhase_left.min_hip_pos;
+            vel_max_l             = gaitPhase_left.max_hip_vel;
+            vel_min_l             = gaitPhase_left.min_hip_vel;
+            dataMEP_[3] = mep3;
+            dataMEP_[4] = mep4;
+            dataMEP_[5] = mep5;
+            data_[1]   = p.hip_pos;
+            hip_vel_l_ = p.hip_vel;
+            echo_l_    = p.echo;
+            pthread_mutex_unlock(&mtxData_);
+
             sendVizPacket(false, p);
         }
         if (nL > 0) serial_data_left = framesL[nL - 1];
-
-        pthread_mutex_lock(&mtxData_);
-        time_r                 = serial_data_right.time;
-        gait_phase_index_right = local_gp_idx_r;
-        motor_torque_r         = serial_data_right.motor_torque;
-        torque_command_r       = serial_data_right.torque_command;
-        pos_command_r          = serial_data_right.pos_command;
-        control_mode_r         = serial_data_right.control_mode;
-        control_state_r        = serial_data_right.control_state;
-        motor_pos_r            = serial_data_right.motor_pos;
-        motor_vel_r            = serial_data_right.motor_vel;
-        stride_frequency_r     = gaitPhase_right.stride_frequency;
-        pos_max_r              = gaitPhase_right.max_hip_pos;
-        pos_min_r              = gaitPhase_right.min_hip_pos;
-        vel_max_r              = gaitPhase_right.max_hip_vel;
-        vel_min_r              = gaitPhase_right.min_hip_vel;
-        dataMEP_[0] = mep0;
-        dataMEP_[1] = mep1;
-        dataMEP_[2] = mep2;
-        data_[0]    = serial_data_right.hip_pos;
-        hip_vel_r_  = serial_data_right.hip_vel;
-        echo_r_     = serial_data_right.echo;
-
-        // timeStamp_ now tracks the right Arduino's own clock (serial_data_right.time)
-        // instead of the Jetson wall clock, set at the same point pos is updated so
-        // both come from the same snapshot of serial_data_right.
-        pthread_mutex_lock(&mtxTime_);
-        timeStamp_ = serial_data_right.time;
-        pthread_mutex_unlock(&mtxTime_);
-
-        time_l                = serial_data_left.time;
-        gait_phase_index_left = local_gp_idx_l;
-        motor_torque_l        = serial_data_left.motor_torque;
-        torque_command_l      = serial_data_left.torque_command;
-        pos_command_l         = serial_data_left.pos_command;
-        control_mode_l        = serial_data_left.control_mode;
-        control_state_l       = serial_data_left.control_state;
-        motor_pos_l           = serial_data_left.motor_pos;
-        motor_vel_l           = serial_data_left.motor_vel;
-        stride_frequency_l    = gaitPhase_left.stride_frequency;
-        pos_max_l             = gaitPhase_left.max_hip_pos;
-        pos_min_l             = gaitPhase_left.min_hip_pos;
-        vel_max_l             = gaitPhase_left.max_hip_vel;
-        vel_min_l             = gaitPhase_left.min_hip_vel;
-        dataMEP_[3] = mep3;
-        dataMEP_[4] = mep4;
-        dataMEP_[5] = mep5;
-        data_[1]   = serial_data_left.hip_pos;
-        hip_vel_l_ = serial_data_left.hip_vel;
-        echo_l_    = serial_data_left.echo;
-        pthread_mutex_unlock(&mtxData_);
 
         // Once-per-TICK version — point-samples whatever's current, so it
         // repeats (0ms) on a tick with no fresh frame and jumps (20ms+) on
