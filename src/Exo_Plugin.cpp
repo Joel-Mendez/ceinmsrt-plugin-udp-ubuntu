@@ -178,31 +178,19 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     for (int i = 0; i < 6; i++) snap_mep[i] = dataMEP_[i];
     pthread_mutex_unlock(&mtxData_);
 
-    // Consumption-side log: UNDEDUPED — one row per setDofTorque() CALL,
-    // whether or not snap_time_r actually changed since the last call, so
-    // repeat-calls-on-stale-data show up directly as diff_timestamp==0
-    // instead of being silently skipped. Shows how often setDofTorque() is
-    // actually called relative to how often the value it reads updates.
-    {
-        static std::ofstream tsConsLog("/home/swag/Desktop/timestamp_setdoftorque_log.csv");
-        static bool tsConsLogHeaderWritten = false;
-        if (!tsConsLogHeaderWritten) {
-            tsConsLog << std::fixed << std::setprecision(2);
-            tsConsLog << "jtime,timestamp_value,diff_timestamp\n";
-            tsConsLogHeaderWritten = true;
-        }
-        static float tsConsLastValue = 0.f;
-        float diff = snap_time_r - tsConsLastValue;
-        tsConsLastValue = snap_time_r;
-        tsConsLog << (rtb::getTime() - pluginStartTime_) << ',' << snap_time_r << ',' << diff << '\n';
-    }
+    // Jetson wall-clock time of this setDofTorque() CALL, and the gap since
+    // the previous call — this is the cadence that actually jitters
+    // (10ms -> 20ms), as opposed to diff_timestamp below which tracks the
+    // Arduino's own clock.
+    float jtime = (float)(rtb::getTime() - pluginStartTime_);
+    static float jtimeLast = 0.f;
+    float dt = jtime - jtimeLast;
+    jtimeLast = jtime;
 
     // Hold-on-stale behavior is DISABLED for now — always write CEINMS's
     // freshly computed dofTorque, even on a stale tick, to let the stalls
-    // (and their effect on commanded torque) occur unmitigated. See
-    // conversation: this reintroduces the original torque-noise mechanism
-    // at roughly the Check 9/10 stale-tick rate (~0.8-1.3%, ~1/sec at
-    // 100Hz) — not to be run with the exo physically loaded/worn.
+    // (and their effect on commanded torque) occur unmitigated. Not to be
+    // run with the exo physically loaded/worn.
     float torque_r, torque_l;
     /*
     bool fresh = freshRight_.load(std::memory_order_relaxed) &&
@@ -265,7 +253,9 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << snap_motor_r         << ","
             << snap_motor_l         << ","
             << torqueFilt_r_        << ","
-            << torqueFilt_l_        << "\n";
+            << torqueFilt_l_        << ","
+            << jtime                << ","
+            << dt                   << "\n";
 
     // UDP visualizer — back to setDofTorque()'s own cadence (outside the RT
     // thread). The serialFeed()-thread version (per-frame, with fresh_r/l)
@@ -288,7 +278,7 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     pkt.mep5     = (float)snap_mep[5];
     pkt.arduino_time_r = snap_time_r;
     pkt.arduino_time_l = snap_time_l;
-    pkt.jetson_time    = (float)(rtb::getTime() - pluginStartTime_);
+    pkt.jetson_time    = jtime;
     pkt.count_r        = snap_echo_r;
     pkt.count_l        = snap_echo_l;
     pkt.fresh_r        = freshRight_.load(std::memory_order_relaxed) ? 1.f : 0.f;
@@ -385,10 +375,11 @@ const std::map<std::string, double>& Exo_Plugin::GetDataMapEMG()
 
 const double& Exo_Plugin::getTime()
 {
-    pthread_mutex_lock(&mtxTime_);
-    timeNow_ = timeStamp_;
-    pthread_mutex_unlock(&mtxTime_);
-    return timeNow_;
+    // pthread_mutex_lock(&mtxTime_);
+    // timeNow_ = timeStamp_;
+    // pthread_mutex_unlock(&mtxTime_);
+    // return timeNow_;
+    return timeStamp_;
 }
 
 //===========================================================================
@@ -498,23 +489,6 @@ void Exo_Plugin::serialFeed()
     float local_gp_idx_r = 0.f, local_gp_idx_l = 0.f;
     double mep0 = 0, mep1 = 0, mep2 = 0, mep3 = 0, mep4 = 0, mep5 = 0;
 
-    // Re-added temporarily: same per-CONFIRMED-FRAME shape as the earlier
-    // Check 7/8 diagLog, to directly compare against those baselines now
-    // that sendto() (UDP visualizer) runs inside this same thread's tick.
-    std::ofstream diagLog("/home/swag/Desktop/serialfeed_frame_diag.csv");
-    diagLog << std::fixed << std::setprecision(6);
-    diagLog << "side,time,dt,pos,vel,jtime,echo\n";
-    float diagLastTimeR = 0.f, diagLastTimeL = 0.f;
-
-    // Production-side timeStamp_ update log — true per-frame ground truth
-    // (written inside the right-side per-frame loop below, same placement
-    // as diagLog), not once per tick. Paired with the consumption-side log
-    // in setDofTorque() to see the real production->consumption gap.
-    std::ofstream tsProdLog("/home/swag/Desktop/timestamp_thread_log.csv");
-    tsProdLog << std::fixed << std::setprecision(2);
-    tsProdLog << "jtime,timestamp_value,diff_timestamp\n";
-    float tsLogLastValue = 0.f;
-
     while (!threadStop_) {
         next.tv_nsec += period_ns;
         if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
@@ -588,29 +562,18 @@ void Exo_Plugin::serialFeed()
         // MEP used as EMG surrogate — future: replace or run in parallel with real EMG.
         for (int i = 0; i < nR; i++) {
             const MuxPacket& p = framesR[i];
-            diagLog << "right," << p.time << ',' << (p.time - diagLastTimeR) << ',' << p.hip_pos << ',' << p.hip_vel << ',' << rtb::getTime() << ',' << p.echo << '\n';
-            diagLastTimeR = p.time;
-            {
-                float diff = p.time - tsLogLastValue;
-                tsLogLastValue = p.time;
-                tsProdLog << (rtb::getTime() - pluginStartTime_) << ',' << p.time << ',' << diff << '\n';
-            }
             gaitPhase_right.updateGaitPhase(p.hip_pos, p.hip_vel, p.time);
             theta_max_r      = gaitPhase_right.theta_max;
             theta_min_r      = gaitPhase_right.theta_min;
-            speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, gaitPhase_right.stride_frequency);
+            // speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, gaitPhase_right.stride_frequency);
+            speed_estimate_r = 3.0f; // TEMPORARY: pinned constant to rule out the speed estimate as a jitter source in MEP/EMG
             local_gp_idx_r   = MEP_right.rad2idx(gaitPhase_right.gait_phase);
             MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
             mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
             mep1 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[1]));
             mep2 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[2]));
 
-            // Published per FRAME now, not once per tick — so a burst tick
-            // (nR>1) actually writes every intermediate frame's data to
-            // shared state at some point, instead of only the last frame
-            // ever reaching timeStamp_/data_[]/etc. Still overwritten by
-            // the next frame's publish moments later within the same tick,
-            // but no longer structurally impossible for a reader to catch.
+
             pthread_mutex_lock(&mtxData_);
             time_r                 = p.time;
             gait_phase_index_right = local_gp_idx_r;
@@ -632,13 +595,8 @@ void Exo_Plugin::serialFeed()
             data_[0]    = p.hip_pos;
             hip_vel_r_  = p.hip_vel;
             echo_r_     = p.echo;
+            timeStamp_  = p.time;
             pthread_mutex_unlock(&mtxData_);
-
-            // timeStamp_ tracks the right Arduino's own clock, published at
-            // the same point (same frame) as pos above.
-            pthread_mutex_lock(&mtxTime_);
-            timeStamp_ = p.time;
-            pthread_mutex_unlock(&mtxTime_);
 
             sendVizPacket(true, p);
         }
@@ -648,12 +606,11 @@ void Exo_Plugin::serialFeed()
         // MEP used as EMG surrogate — future: replace or run in parallel with real EMG.
         for (int i = 0; i < nL; i++) {
             const MuxPacket& p = framesL[i];
-            diagLog << "left," << p.time << ',' << (p.time - diagLastTimeL) << ',' << p.hip_pos << ',' << p.hip_vel << ',' << rtb::getTime() << ',' << p.echo << '\n';
-            diagLastTimeL = p.time;
             gaitPhase_left.updateGaitPhase(p.hip_pos, p.hip_vel, p.time);
             theta_max_l      = gaitPhase_left.theta_max;
             theta_min_l      = gaitPhase_left.theta_min;
-            speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
+            // speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
+            speed_estimate_l = 3.0f; // TEMPORARY: pinned constant to rule out the speed estimate as a jitter source in MEP/EMG
             local_gp_idx_l   = MEP_left.rad2idx(gaitPhase_left.gait_phase);
             MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
             mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
