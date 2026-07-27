@@ -1,12 +1,6 @@
 # Todo
 TODO.md
 *.md
-fedes_example.cpp
-include/example.cpp
-pthreadperiodic.cpp
-rt_example
-rt_example.cpp
-sandbox.cpp
 
 # Prerequisites
 *.d
