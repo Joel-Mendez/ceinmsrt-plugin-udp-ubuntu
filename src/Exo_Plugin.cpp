@@ -32,7 +32,7 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
 
     pluginStartTime_ = rtb::getTime();
 
-    logFile.open("/home/swag/Desktop/ceinms_data.csv");
+    logFile.open("/home/swag/Desktop/ceins_data_3.csv");
 
     // UDP socket for laptop visualizer
     logSock_ = socket(AF_INET, SOCK_DGRAM, 0);
@@ -42,12 +42,14 @@ void Exo_Plugin::init(std::string& xmlName, std::string& executionName)
     laptopAddr_.sin_family      = AF_INET;
     laptopAddr_.sin_port        = htons(55555);
     laptopAddr_.sin_addr.s_addr = inet_addr("100.96.175.108"); // Joel Tailscale (thinkpad)
+    // laptopAddr_.sin_addr.s_addr = inet_addr("10.183.194.251"); // Davide
     std::cout << "[UDP] streaming setDofTorque() (tick-indexed) to " << inet_ntoa(laptopAddr_.sin_addr) << ":55555\n";
 
     memset(&laptopAddr2_, 0, sizeof(laptopAddr2_));
     laptopAddr2_.sin_family      = AF_INET;
     laptopAddr2_.sin_port        = htons(55556);
     laptopAddr2_.sin_addr.s_addr = inet_addr("100.96.175.108");
+    //laptopAddr2_.sin_addr.s_addr = inet_addr("10.183.194.251");
     std::cout << "[UDP] streaming serialFeed() (per-frame) to " << inet_ntoa(laptopAddr2_.sin_addr) << ":55556\n";
 
     // Launch serial thread with SCHED_FIFO real-time scheduling.
@@ -207,17 +209,13 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
     */
     torque_r = (float)dofTorque[0];
     torque_l = (float)dofTorque[1];
+
     lastTorque_r_ = torque_r;
     lastTorque_l_ = torque_l;
 
     write_counter_++;
     serial_write(serial_fd_right, torque_r, (float)write_counter_);
     serial_write(serial_fd_left,  torque_l, (float)write_counter_);
-
-    // 2nd-order Butterworth lowpass (5 Hz cutoff, 100 Hz sample rate) — for
-    // the UDP visualizer / CSV only, does not affect the torque command just sent above.
-    torqueFilt_r_ = torqueFiltR_.process(torque_r);
-    torqueFilt_l_ = torqueFiltL_.process(torque_l);
 
     // CSV log
     logFile << snap_time_r          << ","
@@ -252,8 +250,6 @@ void Exo_Plugin::setDofTorque(const std::vector<double>& dofTorque)
             << snap_motor_vel_l     << ","
             << snap_motor_r         << ","
             << snap_motor_l         << ","
-            << torqueFilt_r_        << ","
-            << torqueFilt_l_        << ","
             << jtime                << ","
             << dt                   << "\n";
 
@@ -380,6 +376,19 @@ const double& Exo_Plugin::getTime()
     // pthread_mutex_unlock(&mtxTime_);
     // return timeNow_;
     return timeStamp_;
+}
+
+// Right/left legs are two independently clocked Arduinos — each DOF's own
+// timestamp, not the single shared getTime() (which only one leg drives),
+// so per-muscle fibre-length traces stay time-consistent with their own leg.
+double Exo_Plugin::getTimeForDof(unsigned int whichDof)
+{
+    if (whichDof < dofName_.size()) {
+        const std::string& name = dofName_[whichDof];
+        if (name.size() >= 2 && name.compare(name.size() - 2, 2, "_l") == 0)
+            return (double)time_l;
+    }
+    return (double)time_r;
 }
 
 //===========================================================================
@@ -565,8 +574,7 @@ void Exo_Plugin::serialFeed()
             gaitPhase_right.updateGaitPhase(p.hip_pos, p.hip_vel, p.time);
             theta_max_r      = gaitPhase_right.theta_max;
             theta_min_r      = gaitPhase_right.theta_min;
-            // speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, gaitPhase_right.stride_frequency);
-            speed_estimate_r = 3.0f; // TEMPORARY: pinned constant to rule out the speed estimate as a jitter source in MEP/EMG
+            speed_estimate_r = walkingSpeedEst_right.get_speed(theta_max_r, theta_min_r, leg_length, gaitPhase_right.stride_frequency);
             local_gp_idx_r   = MEP_right.rad2idx(gaitPhase_right.gait_phase);
             MEP_right.calcMEP_RT(tilt_angle_r, speed_estimate_r, local_gp_idx_r, rightMuscles);
             mep0 = MEP_right.getMEP(local_gp_idx_r, MEP_right.getMEPName(rightMuscles[0]));
@@ -595,7 +603,6 @@ void Exo_Plugin::serialFeed()
             data_[0]    = p.hip_pos;
             hip_vel_r_  = p.hip_vel;
             echo_r_     = p.echo;
-            timeStamp_  = p.time;
             pthread_mutex_unlock(&mtxData_);
 
             sendVizPacket(true, p);
@@ -609,8 +616,7 @@ void Exo_Plugin::serialFeed()
             gaitPhase_left.updateGaitPhase(p.hip_pos, p.hip_vel, p.time);
             theta_max_l      = gaitPhase_left.theta_max;
             theta_min_l      = gaitPhase_left.theta_min;
-            // speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
-            speed_estimate_l = 3.0f; // TEMPORARY: pinned constant to rule out the speed estimate as a jitter source in MEP/EMG
+            speed_estimate_l = walkingSpeedEst_left.get_speed(theta_max_l, theta_min_l, leg_length, gaitPhase_left.stride_frequency);
             local_gp_idx_l   = MEP_left.rad2idx(gaitPhase_left.gait_phase);
             MEP_left.calcMEP_RT(tilt_angle_l, speed_estimate_l, local_gp_idx_l, leftMuscles);
             mep3 = MEP_left.getMEP(local_gp_idx_l, MEP_left.getMEPName(leftMuscles[0]));
@@ -620,6 +626,7 @@ void Exo_Plugin::serialFeed()
             // Published per FRAME, same reasoning as the right loop above.
             pthread_mutex_lock(&mtxData_);
             time_l                = p.time;
+            timeStamp_            = p.time;
             gait_phase_index_left = local_gp_idx_l;
             motor_torque_l        = p.motor_torque;
             torque_command_l      = p.torque_command;
